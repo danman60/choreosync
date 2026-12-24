@@ -38,6 +38,9 @@ interface Props {
   cutAudioUrl: string | null;
 }
 
+const LENGTH_HINT = "Enter a duration from 0:01 to 10:59.";
+const NOT_SAVED = "Your last change could not be saved. Check your connection and try again.";
+
 export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) {
   const [song, setSong] = useState(initialSong);
   const [sectionTags, setSectionTags] = useState<Record<string, SectionTag>>(
@@ -59,7 +62,20 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     return `${index < 0 ? name : `Part ${index + 1}`}${song.cut_metadata?.sections_halved?.includes(name) ? " (one count of eight)" : ""}`;
   };
 
+  // Changes are saved one after the other, so an earlier one that is slow can never land on top of a later one.
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+  function save(change: Partial<Song>) {
+    saving.current = saving.current
+      .then(async () => {
+        const { error: saveError } = await supabase.from("cs_songs").update(change).eq("id", song.id);
+        return !saveError;
+      })
+      .catch(() => false);
+    return saving.current;
+  }
+
   const reload = useCallback(async () => {
+    await saving.current;
     const { data } = await supabase.from("cs_songs").select("*").eq("id", song.id).single<Song>();
     if (!data) return;
     setSong(data);
@@ -78,6 +94,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     setAnalyzing(true);
     setError(null);
     try {
+      await saving.current; // the server clears the choices, a late save must not bring them back
       const resp = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -96,14 +113,14 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   }
 
   async function handleGenerate() {
+    const isCustom = song.routine_type === "custom";
+    if (isCustom && !customFits) return setError(LENGTH_HINT);
     setGenerating(true);
     setError(null);
     try {
-      // Save section tags first
-      await supabase
-        .from("cs_songs")
-        .update({ section_tags: sectionTags })
-        .eq("id", song.id);
+      // The cut is made from what this page shows, whatever was saved before.
+      const shown = { section_tags: sectionTags, routine_type: song.routine_type, target_duration_ms: isCustom ? customMs : song.target_duration_ms };
+      if (!(await save(shown))) throw new Error(NOT_SAVED);
 
       const resp = await fetch("/api/generate", {
         method: "POST",
@@ -175,70 +192,42 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
       : 30
   );
 
-  async function updateRoutineType(routineType: RoutineType) {
-    const targetMs =
-      routineType === "custom"
-        ? (customMinutes * 60 + customSeconds) * 1000
-        : ROUTINE_DURATIONS[routineType];
+  const customMs = (customMinutes * 60 + customSeconds) * 1000;
+  const customFits =
+    Number.isInteger(customMinutes) && Number.isInteger(customSeconds) &&
+    customMinutes >= 0 && customMinutes <= 10 && customSeconds >= 0 && customSeconds <= 59 && customMs > 0;
 
-    await supabase
-      .from("cs_songs")
-      .update({ routine_type: routineType, target_duration_ms: targetMs })
-      .eq("id", song.id);
-
-    setSong((s) => ({
-      ...s,
-      routine_type: routineType,
-      target_duration_ms: targetMs,
-    }));
+  /** Shows a change at once and saves it. A message about how it was before goes away. */
+  async function change(changed: Partial<Song>) {
+    setError(null);
+    setSong((s) => ({ ...s, ...changed }));
+    if (!(await save(changed))) setError(NOT_SAVED);
   }
 
-  async function updateCustomDuration() {
-    const targetMs = (customMinutes * 60 + customSeconds) * 1000;
-    if (targetMs === song.target_duration_ms) {
-      if (error === "Enter a duration from 0:01 to 10:59.") setError(null);
-      return;
-    }
-    if (!Number.isInteger(customMinutes) || !Number.isInteger(customSeconds) ||
-        customMinutes < 0 || customMinutes > 10 || customSeconds < 0 || customSeconds > 59 || targetMs <= 0) {
-      setError("Enter a duration from 0:01 to 10:59.");
-      return;
-    }
-    const { error: updateError } = await supabase
-      .from("cs_songs")
-      .update({ target_duration_ms: targetMs })
-      .eq("id", song.id);
-    if (updateError) {
-      setError("Could not save the duration. Try again.");
-      return;
-    }
-    setError(null);
-    setSong((s) => ({ ...s, target_duration_ms: targetMs }));
+  function updateRoutineType(routineType: RoutineType) {
+    const targetMs = routineType !== "custom" ? ROUTINE_DURATIONS[routineType] : customFits ? customMs : song.target_duration_ms;
+    change({ routine_type: routineType, target_duration_ms: targetMs });
+  }
+
+  function updateCustomDuration() {
+    if (!customFits) setError(LENGTH_HINT);
+    else if (customMs !== song.target_duration_ms) change({ target_duration_ms: customMs });
+    else if (error === LENGTH_HINT) setError(null);
+  }
+
+  function changeTags(tags: Record<string, SectionTag>) {
+    setSectionTags(tags);
+    change({ section_tags: tags });
   }
 
   function handleTagChange(sectionName: string, tag: SectionTag | null) {
-    setSectionTags((prev) => {
-      const next = { ...prev };
-      if (tag === null) {
-        delete next[sectionName];
-      } else {
-        next[sectionName] = tag;
-      }
-      return next;
-    });
-
-    // Persist to DB (debounced in a real app, fine for now)
-    const updated = { ...sectionTags };
+    const next = { ...sectionTags };
     if (tag === null) {
-      delete updated[sectionName];
+      delete next[sectionName];
     } else {
-      updated[sectionName] = tag;
+      next[sectionName] = tag;
     }
-    supabase
-      .from("cs_songs")
-      .update({ section_tags: updated })
-      .eq("id", song.id)
-      .then(() => {});
+    changeTags(next);
   }
 
   const isAnalyzed = song.analysis_status === "ready";
@@ -412,6 +401,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             sectionTags={sectionTags}
             targetDurationMs={song.target_duration_ms}
             onTagChange={handleTagChange}
+            onClear={() => changeTags({})}
             onPlay={(section) => fullSong.current?.play(section.start, section.end)}
           />
         )}

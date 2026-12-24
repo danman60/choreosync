@@ -35,6 +35,7 @@ interface Props {
   sectionTags: Record<string, SectionTag>;
   targetDurationMs: number | null;
   onTagChange: (sectionName: string, tag: SectionTag | null) => void;
+  onClear: () => void;
   onPlay: (section: SongSection) => void;
 }
 
@@ -43,6 +44,7 @@ export function SectionTagger({
   sectionTags,
   targetDurationMs,
   onTagChange,
+  onClear,
   onPlay,
 }: Props) {
   const [expandedHelp, setExpandedHelp] = useState(false);
@@ -161,11 +163,7 @@ export function SectionTagger({
             variant="ghost"
             size="sm"
             className="min-h-11 text-sm text-gray-600 sm:min-h-8"
-            onClick={() => {
-              for (const name of Object.keys(sectionTags)) {
-                onTagChange(name, null);
-              }
-            }}
+            onClick={onClear}
           >
             Clear all choices
           </Button>

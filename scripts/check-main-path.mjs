@@ -3,7 +3,7 @@
 // Both logins must exist already. It makes its own click-track song and deletes its projects at the end (CS_KEEP=1 keeps them).
 import assert from "node:assert/strict";
 import { execFileSync, execSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -24,8 +24,8 @@ const title = "Café check [1]"; // accents and brackets on purpose
 const song = path.join(folder, `${title}.wav`);
 execFileSync(ffmpeg, ["-loglevel", "error", "-f", "lavfi", "-i", "aevalsrc='0.6*exp(-60*mod(t,0.5))*sin(6283*t)+0.05*(1+floor(mod(t/8,3)))*sin(1382*t)':s=22050:d=64", song]);
 
-const second = path.join(folder, "Second song.wav");
-copyFileSync(song, second);
+const second = path.join(folder, "Second song.wav"); // the same beat under a tone, almost silent for its last ten seconds
+execFileSync(ffmpeg, ["-loglevel", "error", "-f", "lavfi", "-i", "aevalsrc='(0.6*exp(-60*mod(t,0.5))*sin(6283*t)+0.3*sin(2764*t))*if(lt(t,54),1,0.03)':s=22050:d=64", second]);
 
 const browser = await chromium.launch();
 const pageErrors = [];
@@ -144,7 +144,15 @@ try {
     const play = page.getByRole("button", { name: "Play audio" }).last();
     await play.click();
     await page.getByText(/^0:0[2-9] \/ 0:30$/).waitFor();
-    ok("the cut plays");
+    const sounding = () => page.getByRole("button", { name: "Pause audio" });
+    await page.getByRole("button", { name: "Play part 5" }).last().click(); // the song starts, so the cut must stop
+    await page.getByText(/^0:3[3-9] \/ 1:04$/).waitFor(); // a second in, so it is really playing
+    assert.equal(await sounding().count(), 1);
+    await play.click(); // the cut starts again, so the song must stop
+    await page.waitForTimeout(700);
+    assert.equal(await sounding().count(), 1);
+    assert.equal(await page.getByRole("button", { name: "Play audio" }).count(), 1);
+    ok("the cut plays, and the song and the cut never sound together");
     await page.screenshot({ path: path.join(pictures, `song-${width}.png`), fullPage: true });
     await noSideScroll(page);
 
@@ -173,15 +181,19 @@ try {
     assert.equal(await page.getByText("from before your last change").count(), 0);
     ok(`the old cut said it was old; made again without ${dropped}: ${again}`);
 
+    const elsewhere = await person(CS_EMAIL, CS_PASSWORD, width); // the same person in another browser
     await page.goto(`${site}/dashboard`);
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.waitForURL(`${site}/`);
     await page.goto(songUrl);
     await page.waitForURL(/\/login/);
+    await elsewhere.page.goto(songUrl);
+    await elsewhere.page.getByText("Parts used:").waitFor();
+    await elsewhere.page.context().close();
     await signIn();
     await page.goto(songUrl);
     assert.equal(await used(), again);
-    ok("signed out (song is closed), signed in, same cut is there");
+    ok("signed out here only (song is closed, the other browser stays signed in), signed in, same cut is there");
 
     if (width === 1440) {
       await page.goto(projectUrl);
@@ -197,6 +209,46 @@ try {
       await page.getByRole("button", { name: "Make the cut", exact: true }).click();
       await page.getByText(/You asked for 2:30\. This song has only 1:0\d of music/).waitFor();
       ok("a length the song cannot reach is explained with the cut");
+
+      await page.getByRole("combobox", { name: "Routine type" }).click();
+      await page.getByRole("option", { name: "My own length" }).click();
+      await page.waitForTimeout(600);
+      let held = 0;
+      await page.route(/\/rest\/v1\/cs_songs/, async (route) => {
+        if (route.request().method() === "PATCH" && !held++) await new Promise((done) => setTimeout(done, 4000)); // the first save arrives late
+        await route.continue();
+      });
+      const remake = async (seconds) => {
+        await page.getByRole("button", { name: "Make the cut again" }).click();
+        await page.getByText(`This cut is ${seconds}.000 seconds long.`, { exact: false }).waitFor();
+      };
+      await page.getByLabel("Minutes").fill("0");
+      await page.getByLabel("Seconds").fill("40");
+      await remake(40);
+      assert.ok(held >= 2);
+      await page.unroute(/\/rest\/v1\/cs_songs/);
+      await page.reload();
+      assert.deepEqual([await page.getByLabel("Minutes").inputValue(), await page.getByLabel("Seconds").inputValue()], ["0", "40"]);
+      ok("length typed fast with a late first save: the cut and the page both keep 0:40");
+
+      const count = Number((await page.getByText(/^Part 1 of \d+$/).innerText()).split(" ").pop());
+      for (let part = 1; part <= count; part++) await page.getByRole("button", { name: `Always keep: part ${part}`, exact: true }).click();
+      await page.getByRole("button", { name: "Make the cut again" }).click();
+      const message = page.getByRole("alert").filter({ hasText: "The parts you chose are" });
+      await message.waitFor();
+      assert.match(await message.innerText(), /are 1 min( \d+ sec)? long and the cut is 40 seconds/);
+      await page.getByRole("button", { name: "Clear all choices" }).click();
+      await message.waitFor({ state: "detached" });
+      await page.waitForTimeout(1500);
+      await page.reload();
+      await page.getByText(/^Part 1 of \d+$/).waitFor();
+      assert.equal(await page.locator("[aria-pressed=true]").count(), 0);
+      ok("too many parts: the real length is named; clearing removes the message and stays cleared");
+
+      for (const part of [count - 1, count]) await page.getByRole("button", { name: `End here: part ${part}`, exact: true }).click();
+      await remake(40);
+      await page.getByText(/The last \d+ seconds of this cut are almost silent/).waitFor();
+      ok("a cut that ends almost silent says so");
       await page.goto(projectUrl);
       const [zip] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download All" }).click()]);
       const zipFile = path.join(folder, "all.zip");

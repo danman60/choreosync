@@ -106,7 +106,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
   }
 
   async function handleSignOut() {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" }); // only this browser, other devices stay signed in
     router.push("/");
     router.refresh();
   }

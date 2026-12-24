@@ -317,7 +317,9 @@ export async function buildCut(song: Song, file: string, output: string): Promis
   const endings = finale.length ? [finale] : closing.tag === "MUST" ? [[closing]] : closingFree ? [[], [closing]] : [[]];
   let best: { list: Eight[]; tail: number; speed: number; worth: number; four?: Eight } | null = null;
   let longestUnder: { list: Eight[]; tail: number } | null = null;
-  let shortest = Infinity;
+  // What was chosen can need more counts than fit at all. Then nothing is tried below, and this is the length to name.
+  const kept = [...open, ...middle.filter((e) => e.tag === "MUST"), ...endings[0]];
+  let shortest = kept.length ? measure(kept) + Math.min(beat, ring(kept)) : Infinity;
   for (const ending of endings) {
     for (const choice of [middle, noLeadIn].flatMap((from) => (from ? chooseEights(from, open, ending, most) : []))) {
       if (!choice?.eights.length) continue;
@@ -343,7 +345,9 @@ export async function buildCut(song: Song, file: string, output: string): Promis
   }
   if (!best && !longestUnder) {
     throw new SongError(
-      `The parts you chose to always keep are ${durationInWords(shortest)} long and the cut is ${durationInWords(target)}. Choose a longer cut, or keep fewer parts.`
+      kept.length
+        ? `The parts you chose are ${durationInWords(shortest)} long and the cut is ${durationInWords(target)}. Choose a longer cut, or fewer parts.`
+        : `The shortest cut of this song is ${durationInWords(Math.ceil(shortest))}. Choose a longer cut.`
     );
   }
   const { list, tail } = best ?? longestUnder!;
@@ -418,6 +422,11 @@ export async function buildCut(song: Song, file: string, output: string): Promis
   }
   if ((closing.tag === "OPEN" || closing.tag === "MUST") && !list.includes(closing)) {
     notes.push(`The last ${durationInWords(closing.end - closing.one)} of the song are not in the cut. They are not a full count of eight, so nothing can follow them.`);
+  }
+  let quiet = 0; // seconds before the ring-out that are far below the loudest music, as in a long fade-out
+  while (quiet < music && loudness(mix, (music - quiet - 0.5) * CUT_RATE * 2, (music - quiet) * CUT_RATE * 2) < loudest * 0.05) quiet += 0.5;
+  if (quiet >= 3) {
+    notes.push(`The last ${durationInWords(quiet + tail)} of this cut are almost silent, because the song is there. To end on sounding music, press “End here” on an earlier part.`);
   }
   if (analysis.wanders && joins.length) notes.push("This song speeds up and slows down, so listen to every join before you use the cut.");
   return {

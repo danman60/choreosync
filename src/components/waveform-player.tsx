@@ -21,6 +21,9 @@ interface Props {
   onTimeUpdate?: (time: number) => void;
 }
 
+/** The player that was started last. The song and the cut share a page, and only one of them may be heard. */
+let sounding: import("wavesurfer.js").default | undefined;
+
 export function WaveformPlayer({
   ref,
   audioUrl,
@@ -85,7 +88,11 @@ export function WaveformPlayer({
         onTimeUpdate?.(time);
       });
 
-      player.on("play", () => setPlaying(true));
+      player.on("play", () => {
+        if (sounding !== player) sounding?.pause();
+        sounding = player;
+        setPlaying(true);
+      });
       player.on("pause", () => setPlaying(false));
       player.on("finish", () => setPlaying(false));
       wavesurferRef.current = player;
@@ -98,6 +105,7 @@ export function WaveformPlayer({
     return () => {
       cancelled = true;
       wavesurferRef.current = null;
+      if (sounding === ws) sounding = undefined;
       ws?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
