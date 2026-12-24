@@ -64,7 +64,7 @@ export interface Song {
 }
 
 export interface SongSection {
-  label: string; // "intro", "verse", "chorus", "bridge", "outro"
+  label: string; // "part": the app knows where a part is, not whether it is a verse or a chorus
   start: number; // seconds
   end: number; // seconds
 }
@@ -73,7 +73,9 @@ export interface SongSection {
 export const JOB_LIMIT_MS = 310_000;
 
 /** A job that stopped without finishing counts as failed, so its button comes back. */
-export function withoutStuckJob(song: Song): Song {
+export function withoutStuckJob(saved: Song): Song {
+  // Parts found before the app knew counts of eight have to be found again.
+  const song: Song = saved.analysis && !saved.analysis.eights ? { ...saved, analysis: null, analysis_status: "pending", section_tags: {} } : saved;
   if (Date.now() - Date.parse(song.updated_at) < JOB_LIMIT_MS) return song;
   return {
     ...song,
@@ -82,7 +84,24 @@ export function withoutStuckJob(song: Song): Song {
   };
 }
 
-/** Stable per-label section names (intro1, verse1, verse2…). */
+export const MIN_TEMPO = 40;
+export const MAX_TEMPO = 220;
+
+/** True when the length, the choices or the beat changed after the cut was made. */
+export function isCutOld(song: Song): boolean {
+  const made = song.cut_metadata?.made_with;
+  if (!song.cut_storage_path) return false;
+  if (!made) return true;
+  const sorted = (tags: Record<string, SectionTag>) => JSON.stringify(Object.entries(tags ?? {}).sort());
+  return (
+    made.target_ms !== song.target_duration_ms ||
+    sorted(made.tags) !== sorted(song.section_tags) ||
+    made.one !== song.analysis?.eights[0] ||
+    made.bpm !== song.analysis?.bpm
+  );
+}
+
+/** Stable per-label section names (part1, part2…). */
 export function nameSongSections(sections: SongSection[]) {
   const counts: Record<string, number> = {};
   return sections.map((section) => {
@@ -93,9 +112,10 @@ export function nameSongSections(sections: SongSection[]) {
 
 export interface SongAnalysis {
   sections: SongSection[];
-  beats: number[]; // beat timestamps in seconds
-  downbeats: number[]; // downbeat timestamps
+  beat: number; // seconds from one beat to the next
+  eights: number[]; // where every count of eight starts, in seconds
   bpm: number | null; // null when no clear beat was found
+  wanders?: boolean; // played freely, so an even beat does not fit the whole song
 }
 
 export interface CutMetadata {
@@ -103,6 +123,9 @@ export interface CutMetadata {
   crossfade_points: number[];
   tempo_adjustment_pct: number;
   final_duration_ms: number;
+  sections_halved: string[]; // parts of which only one count of eight is used
+  made_with: { target_ms: number; tags: Record<string, SectionTag>; one: number; bpm: number | null };
+  note: string | null; // why the cut is not the length asked for
 }
 
 /** Seconds -> "8 seconds", "1 min 4 sec", "2 min". For sentences; formatDuration is for times on a clock. */

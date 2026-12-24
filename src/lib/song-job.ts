@@ -5,7 +5,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { analyzeTrack, buildCut, SongError } from "@/lib/audio";
 import { createClient } from "@/lib/supabase/server";
-import { withoutStuckJob } from "@/lib/types";
+import { MAX_TEMPO, MIN_TEMPO, withoutStuckJob } from "@/lib/types";
 import type { Song } from "@/lib/types";
 
 /**
@@ -19,8 +19,14 @@ export async function runSongJob(request: Request, job: "analyze" | "generate") 
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Your session ended. Sign in again." }, { status: 401 });
 
-  const songId = (await request.json().catch(() => null))?.songId;
+  const body = await request.json().catch(() => null);
+  const songId = body?.songId;
   if (typeof songId !== "string") return NextResponse.json({ error: "songId required" }, { status: 400 });
+  const { tempo, one } = body;
+  if (tempo !== undefined && !(typeof tempo === "number" && tempo >= MIN_TEMPO && tempo <= MAX_TEMPO)) {
+    return NextResponse.json({ error: `Give a tempo from ${MIN_TEMPO} to ${MAX_TEMPO} beats a minute.` }, { status: 400 });
+  }
+  if (one !== undefined && !(typeof one === "number" && one >= 0)) return NextResponse.json({ error: "one must be a time in the song" }, { status: 400 });
 
   const songs = () => supabase.from("cs_songs");
   const { data: song } = await songs().select("*").eq("id", songId).eq("user_id", user.id).maybeSingle<Song>();
@@ -49,7 +55,8 @@ export async function runSongJob(request: Request, job: "analyze" | "generate") 
 
     let result: Partial<Song>;
     if (job === "analyze") {
-      result = { ...(await analyzeTrack(source)), analysis_status: "ready" };
+      // other parts than before, so earlier choices no longer point at the same music
+      result = { ...(await analyzeTrack(source, { tempo, one })), section_tags: {}, analysis_status: "ready" };
     } else {
       const output = path.join(folder, "cut.mp3");
       const metadata = await buildCut(song, source, output);
@@ -71,8 +78,9 @@ export async function runSongJob(request: Request, job: "analyze" | "generate") 
       if (now?.cut_storage_path === newCut) return NextResponse.json({ status: "ready" });
       if (!unknown) await files.remove([newCut]);
     }
-    // A cut made earlier stays usable when making a new one fails.
-    await songs().update({ [column]: job === "generate" && song.cut_storage_path ? "ready" : "failed" }).eq("id", songId);
+    // What was made earlier stays usable when making it again fails.
+    const earlier = job === "generate" ? song.cut_storage_path : song.analysis;
+    await songs().update({ [column]: earlier ? "ready" : "failed" }).eq("id", songId);
     if (error instanceof SongError) return NextResponse.json({ error: error.message }, { status: 422 });
     console.error(`${job} failed for song ${songId}:`, error);
     return NextResponse.json({ error: "Something went wrong on our side. Try again." }, { status: 500 });

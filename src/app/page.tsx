@@ -41,7 +41,7 @@ export default function LandingPage() {
           <figure className="mx-auto mt-9 max-w-4xl overflow-hidden rounded-xl border border-[#e5e7eb] bg-[#f8fafc] shadow-sm">
             <picture>
               <source media="(max-width: 640px)" srcSet="/demo-cut-mobile.png" />
-              <Image src="/demo-cut-desktop.png" width={1440} height={900} priority alt="Actual ChoreoSync editor showing selected sections, a 30-second waveform and cut download controls" className="h-auto w-full" />
+              <Image src="/demo-cut-desktop.png" width={1440} height={900} priority alt="Actual ChoreoSync editor showing chosen parts, the finished cut and its download buttons" className="h-auto w-full" />
             </picture>
             <figcaption className="border-t border-[#e5e7eb] bg-[#ffffff] px-4 py-3 text-sm text-[#4b5563]">The ChoreoSync editor with a made-up sample song.</figcaption>
           </figure>

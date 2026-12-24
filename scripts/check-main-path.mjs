@@ -3,7 +3,7 @@
 // Both logins must exist already. It makes its own click-track song and deletes its projects at the end (CS_KEEP=1 keeps them).
 import assert from "node:assert/strict";
 import { execFileSync, execSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -23,6 +23,9 @@ const pictures = process.argv[3] || folder;
 const title = "Café check [1]"; // accents and brackets on purpose
 const song = path.join(folder, `${title}.wav`);
 execFileSync(ffmpeg, ["-loglevel", "error", "-f", "lavfi", "-i", "aevalsrc='0.6*exp(-60*mod(t,0.5))*sin(6283*t)+0.05*(1+floor(mod(t/8,3)))*sin(1382*t)':s=22050:d=64", song]);
+
+const second = path.join(folder, "Second song.wav");
+copyFileSync(song, second);
 
 const browser = await chromium.launch();
 const pageErrors = [];
@@ -63,6 +66,7 @@ const removeProject = async (page, name) => {
   const card = page.locator("[data-slot=card]", { hasText: name });
   await card.getByRole("button").first().click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByText(name).waitFor(); // the question names the project
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await card.waitFor({ state: "detached" });
 };
@@ -95,23 +99,46 @@ try {
     await page.waitForURL(/\/song\//);
     const songUrl = page.url();
     await page.getByRole("button", { name: "Find the parts of this song" }).click();
-    await page.getByText("Part 8 of 8").waitFor();
-    await page.getByText("120 BPM").waitFor();
-    ok("8 parts and 120 beats a minute found");
+    await page.getByText("The beat: 120 a minute").waitFor();
+    const parts = Number((await page.getByText(/^Part 1 of \d+$/).innerText()).split(" ").pop());
+    assert.ok(parts >= 7 && parts <= 8, `${parts} parts`);
+    ok(`120 beats a minute and ${parts} parts found`);
+
+    await page.getByRole("button", { name: "Play part 3" }).last().click();
+    await page.getByRole("button", { name: "Pause audio" }).first().waitFor();
+    await page.getByRole("button", { name: "Pause audio" }).first().click();
+    ok("pressing a part plays it");
+
+    const beat = async (button) => {
+      await page.getByRole("button", { name: "Correct the beat" }).click();
+      await page.getByRole("button", { name: button }).click();
+    };
+    await beat("Half (60)");
+    await page.getByText("The beat: 60 a minute").waitFor();
+    assert.ok(Number((await page.getByText(/^Part 1 of \d+$/).innerText()).split(" ").pop()) < parts);
+    await beat("Double (120)");
+    await page.getByText("The beat: 120 a minute").waitFor();
+    ok("beat halved and doubled by hand, the parts follow");
 
     await page.getByRole("combobox", { name: "Routine type" }).click();
     await page.getByRole("option", { name: "My own length" }).click();
-    await page.getByLabel("Minutes").fill("0");
-    await page.getByLabel("Seconds").fill("30");
-    await page.getByLabel("Seconds").blur();
-    for (const [part, label] of [[1, "Start here"], [2, "Leave out"], [3, "Always keep"], [8, "End here"]]) {
-      await page.getByRole("button", { name: new RegExp(`^${label}: part ${part},`) }).click();
+    const length = async (minutes, seconds) => {
+      await page.getByLabel("Minutes").fill(minutes);
+      await page.getByLabel("Seconds").fill(seconds);
+      await page.getByLabel("Seconds").blur();
+      await page.waitForTimeout(400);
+    };
+    await length("0", "30");
+    for (const [part, label] of [[1, "Start here"], [2, "Leave out"], [3, "Always keep"], [parts, "End here"]]) {
+      await page.getByRole("button", { name: `${label}: part ${part}`, exact: true }).click();
       await page.waitForTimeout(400);
     }
     await page.getByRole("button", { name: "Make the cut", exact: true }).dblclick(); // a double press must be harmless
     await page.getByText("This cut is 30.000 seconds long.", { exact: false }).waitFor();
     const used = async () => (await page.getByText("Parts used:").locator("..").innerText()).match(/Part \d+/g).join(", ");
-    assert.match(await used(), /^Part 1, Part 3, .*Part 8$/);
+    assert.match(await used(), new RegExp(`^Part 1, Part 3, .*Part ${parts}$`));
+    assert.equal(await page.getByText("from before your last change").count(), 0);
+    await page.getByText("one count of four instead of eight").waitFor(); // 30 seconds is no whole number of eights here
     ok(`cut made: ${await used()}`);
 
     const play = page.getByRole("button", { name: "Play audio" }).last();
@@ -136,14 +163,15 @@ try {
     ok("downloaded the MP3 (30 s) and the recital details");
 
     const dropped = (await used()).split(", ")[2]; // the part it filled the gap with
-    await page.getByRole("button", { name: new RegExp(`^Leave out: ${dropped},`, "i") }).click();
-    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: `Leave out: ${dropped.toLowerCase()}`, exact: true }).click();
+    await page.getByText("from before your last change").waitFor();
     await page.getByRole("button", { name: "Make the cut again" }).click();
     await page.getByText("Making your cut", { exact: false }).waitFor();
     await page.getByText("Making your cut", { exact: false }).waitFor({ state: "detached" });
     const again = await used();
     assert.ok(!again.includes(dropped), `${dropped} is still in the cut`);
-    ok(`cut made again without ${dropped}: ${again}`);
+    assert.equal(await page.getByText("from before your last change").count(), 0);
+    ok(`the old cut said it was old; made again without ${dropped}: ${again}`);
 
     await page.goto(`${site}/dashboard`);
     await page.getByRole("button", { name: "Sign out" }).click();
@@ -154,6 +182,29 @@ try {
     await page.goto(songUrl);
     assert.equal(await used(), again);
     ok("signed out (song is closed), signed in, same cut is there");
+
+    if (width === 1440) {
+      await page.goto(projectUrl);
+      const choosing = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: "Upload", exact: true }).click();
+      await (await choosing).setFiles(second);
+      await page.getByRole("link", { name: "Second song.wav" }).click();
+      await page.waitForURL(/\/song\//);
+      await page.getByRole("button", { name: "Find the parts of this song" }).click();
+      await page.getByText("The beat: 120 a minute").waitFor();
+      await page.getByRole("combobox", { name: "Routine type" }).click();
+      await page.getByRole("option", { name: /^Solo/ }).click();
+      await page.getByRole("button", { name: "Make the cut", exact: true }).click();
+      await page.getByText(/You asked for 2:30\. This song has only 1:0\d of music/).waitFor();
+      ok("a length the song cannot reach is explained with the cut");
+      await page.goto(projectUrl);
+      const [zip] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download All" }).click()]);
+      const zipFile = path.join(folder, "all.zip");
+      await zip.saveAs(zipFile);
+      const inside = execFileSync("python3", ["-c", "import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print('|'.join(sorted(z.namelist())))", zipFile], { encoding: "utf8" }).trim();
+      assert.equal(inside, `cut-${title}.mp3|cut-Second song.mp3`);
+      ok("Download All gives one zip with both cuts");
+    }
 
     const row = await page.evaluate(async ([a, id]) => (await (await fetch(`${a.url}/rest/v1/cs_songs?id=eq.${id}&select=*`, { headers: { apikey: a.apikey, Authorization: a.authorization } })).json())[0], [api, songUrl.split("/").pop()]);
     target = { projectUrl, songUrl, row };

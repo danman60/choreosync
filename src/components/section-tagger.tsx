@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SongSection, SectionTag } from "@/lib/types";
@@ -13,15 +14,6 @@ const TAGS: { value: SectionTag; label: string; color: string; desc: string }[] 
   { value: "OPEN", label: "Start here", color: "bg-blue-100 text-blue-800 border-blue-300", desc: "The cut opens with this part" },
   { value: "FINALE", label: "End here", color: "bg-amber-100 text-amber-800 border-amber-300", desc: "The cut finishes with this part" },
 ];
-
-const SECTION_BG: Record<string, string> = {
-  intro: "bg-blue-50 border-blue-200",
-  verse: "bg-emerald-50 border-emerald-200",
-  chorus: "bg-violet-50 border-violet-200",
-  bridge: "bg-amber-50 border-amber-200",
-  outro: "bg-gray-50 border-gray-200",
-  instrumental: "bg-pink-50 border-pink-200",
-};
 
 /** One sentence: what is chosen so far, against the length asked for. */
 function cutSummary(chosen: number, target: number, hasChoices: boolean) {
@@ -43,6 +35,7 @@ interface Props {
   sectionTags: Record<string, SectionTag>;
   targetDurationMs: number | null;
   onTagChange: (sectionName: string, tag: SectionTag | null) => void;
+  onPlay: (section: SongSection) => void;
 }
 
 export function SectionTagger({
@@ -50,10 +43,11 @@ export function SectionTagger({
   sectionTags,
   targetDurationMs,
   onTagChange,
+  onPlay,
 }: Props) {
   const [expandedHelp, setExpandedHelp] = useState(false);
 
-  // Name sections (chorus1, chorus2, verse1, etc.)
+  // Name sections (part1, part2, etc.)
   const namedSections = useMemo(() => nameSongSections(sections), [sections]);
 
   // Calculate selected duration (simulate the algorithm)
@@ -91,7 +85,7 @@ export function SectionTagger({
         </div>
         {expandedHelp && (
           <div className="text-sm text-gray-600 space-y-1 mt-2 p-3 bg-gray-50 rounded-lg">
-            <p>Say what you want for any part. Leave the rest blank and ChoreoSync picks for you.</p>
+            <p>A part is two counts of eight. Press a part to hear it. Say what you want for any part, leave the rest blank, and ChoreoSync picks for you. It may use only one count of eight of a part you left blank.</p>
             <ul className="list-disc list-inside space-y-0.5">
               <li><strong>Always keep</strong>: this part is always in the cut, whole</li>
               <li><strong>Keep if it fits</strong>: picked first when there is room</li>
@@ -110,24 +104,29 @@ export function SectionTagger({
       <CardContent className="space-y-2">
         {namedSections.map((sec, index) => {
           const currentTag = sectionTags[sec.name] || null;
-          const bgClass = SECTION_BG[sec.label] || "bg-gray-50 border-gray-200";
           const duration = sec.end - sec.start;
 
           return (
             <div
               key={sec.name}
-              className={`flex flex-col items-start gap-2 rounded-lg border px-3 py-2 sm:flex-row sm:items-center sm:gap-3 ${bgClass}`}
+              className="flex flex-col items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 sm:flex-row sm:items-center sm:gap-3"
             >
               <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onPlay(sec)}
+                  aria-label={`Play part ${index + 1}`}
+                  className="flex min-h-10 flex-wrap items-center gap-2 rounded text-left hover:text-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 sm:min-h-8"
+                >
+                  <Play className="h-4 w-4 text-violet-600" aria-hidden />
                   <span className="text-sm font-medium text-gray-900">
                     Part {index + 1} of {namedSections.length}
                   </span>
-                  <span className="text-sm text-gray-700 capitalize">{sec.label}</span>
                   <span className="text-xs text-gray-600 tabular-nums">
                     {formatDuration(sec.start * 1000)} to {formatDuration(sec.end * 1000)} ({durationInWords(duration)})
+                    {index === 0 ? ", start of the song" : index === namedSections.length - 1 ? ", end of the song" : ""}
                   </span>
-                </div>
+                </button>
               </div>
 
               <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap">
@@ -146,7 +145,7 @@ export function SectionTagger({
                         : "bg-white text-gray-600 border-gray-300 hover:border-gray-500"
                     }`}
                     aria-pressed={currentTag === tag.value}
-                    aria-label={`${tag.label}: part ${index + 1}, ${sec.label}`}
+                    aria-label={`${tag.label}: part ${index + 1}`}
                     title={tag.desc}
                   >
                     {tag.label}

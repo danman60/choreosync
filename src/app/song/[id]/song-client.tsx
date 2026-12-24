@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -24,11 +24,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { WaveformPlayer } from "@/components/waveform-player";
+import type { PlayerControls } from "@/components/waveform-player";
 import { SectionTagger } from "@/components/section-tagger";
+import { TempoPanel } from "@/components/tempo-panel";
 import theme from "@/components/editor-theme.module.css";
 import { cn } from "@/lib/utils";
 import type { Song, RoutineType, SectionTag } from "@/lib/types";
-import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, nameSongSections } from "@/lib/types";
+import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld, nameSongSections } from "@/lib/types";
 
 interface Props {
   song: Song;
@@ -49,10 +51,12 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   const supabase = createClient();
 
   const sections = song.analysis?.sections || [];
-  // "instrumental3" in the saved cut is shown as the same "Part 4" the choices list uses.
+  const fullSong = useRef<PlayerControls>(null);
+  const cutIsOld = isCutOld({ ...song, section_tags: sectionTags });
+  // "part4" in the saved cut is shown as "Part 4", the name the choices list uses.
   const partName = (name: string) => {
     const index = nameSongSections(sections).findIndex((section) => section.name === name);
-    return index < 0 ? name : `Part ${index + 1} (${sections[index].label})`;
+    return `${index < 0 ? name : `Part ${index + 1}`}${song.cut_metadata?.sections_halved?.includes(name) ? " (one count of eight)" : ""}`;
   };
 
   const reload = useCallback(async () => {
@@ -70,18 +74,19 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     return () => clearInterval(timer);
   }, [working, reload]);
 
-  async function handleAnalyze() {
+  async function handleAnalyze(beat?: { tempo: number; one?: number }) {
     setAnalyzing(true);
     setError(null);
     try {
       const resp = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ songId: song.id }),
+        body: JSON.stringify({ songId: song.id, ...beat }),
       });
       const data = await resp.json().catch(() => ({ error: "The server took too long to answer. Try again." }));
       if (!resp.ok) throw new Error(data.error);
 
+      setSectionTags({});
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -358,6 +363,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             </CardHeader>
             <CardContent>
               <WaveformPlayer
+                ref={fullSong}
                 audioUrl={audioUrl}
                 sections={isAnalyzed ? sections : undefined}
                 sectionTags={sectionTags}
@@ -368,7 +374,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
         {/* Analyze button */}
         {!isAnalyzed && !isAnalyzing && (
-          <Button onClick={handleAnalyze} disabled={analyzing} size="lg">
+          <Button onClick={() => handleAnalyze()} disabled={analyzing} size="lg">
             <Wand2 className="mr-2 h-4 w-4" />
             Find the parts of this song
           </Button>
@@ -388,6 +394,17 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
           </Card>
         )}
 
+        {isAnalyzed && !isAnalyzing && (
+          <TempoPanel
+            bpm={song.bpm}
+            wanders={!!song.analysis?.wanders}
+            hasChoices={Object.keys(sectionTags).length > 0}
+            busy={isGenerating || !audioUrl}
+            player={() => fullSong.current}
+            onChange={handleAnalyze}
+          />
+        )}
+
         {/* Section Tagger (Phase 3) */}
         {isAnalyzed && sections.length > 0 && (
           <SectionTagger
@@ -395,6 +412,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             sectionTags={sectionTags}
             targetDurationMs={song.target_duration_ms}
             onTagChange={handleTagChange}
+            onPlay={(section) => fullSong.current?.play(section.start, section.end)}
           />
         )}
 
@@ -472,6 +490,14 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
               </div>
             </CardHeader>
             <CardContent>
+              {cutIsOld && (
+                <p role="status" className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+                  This cut is from before your last change. Press &ldquo;Make the cut again&rdquo; to hear the change.
+                </p>
+              )}
+              {song.cut_metadata?.note && (
+                <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">{song.cut_metadata.note}</p>
+              )}
               <WaveformPlayer audioUrl={cutAudioUrl} />
               {song.cut_duration_ms != null && song.cut_duration_ms > 0 && (
                 <div className="mt-4 space-y-2 border-t border-violet-200 pt-4">
@@ -486,7 +512,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <span className="text-xs text-gray-500">Parts used:</span>
                   {song.cut_metadata.sections_used.map((s, i) => (
-                    <Badge key={i} variant="secondary" className="text-xs capitalize">
+                    <Badge key={i} variant="secondary" className="text-xs">
                       {partName(s)}
                     </Badge>
                   ))}

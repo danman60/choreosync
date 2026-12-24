@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
+import { downloadZip } from "client-zip";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ import { DropZone } from "@/components/drop-zone";
 import theme from "@/components/editor-theme.module.css";
 import { cn } from "@/lib/utils";
 import type { Project, Song, RoutineType } from "@/lib/types";
-import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration } from "@/lib/types";
+import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld } from "@/lib/types";
 
 interface Props {
   project: Project;
@@ -56,6 +57,7 @@ function statusBadge(status: string) {
 export function ProjectClient({ project, songs, userId }: Props) {
   const [uploading, setUploading] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [zipping, setZipping] = useState(false);
   const uploadInput = useRef<HTMLInputElement>(null);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -169,28 +171,38 @@ export function ProjectClient({ project, songs, userId }: Props) {
     router.refresh();
   }
 
+  /** One zip with every cut. If a single one cannot be fetched, nothing is saved and the page says which. */
   async function downloadAllCuts() {
-    const cutsReady = songs.filter((s) => s.cut_status === "ready");
-    if (cutsReady.length === 0) return;
-
-    const resp = await fetch("/api/download/batch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ songIds: cutsReady.map((s) => s.id) }),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-      setError(data.error);
-      return;
-    }
-
-    // Download each file
-    for (const dl of data.downloads) {
-      const a = document.createElement("a");
-      a.href = dl.url;
-      a.download = dl.filename;
-      a.click();
-      await new Promise((r) => setTimeout(r, 500)); // stagger downloads
+    setZipping(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/download/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ songIds: cutsReady.map((s) => s.id) }),
+      });
+      const { downloads } = (await response.json().catch(() => ({}))) as { downloads?: { songId: string; url: string; filename: string }[] };
+      const names = new Map<string, number>();
+      const files = await Promise.all(
+        cutsReady.map(async (song) => {
+          const found = downloads?.find((d) => d.songId === song.id);
+          const audio = found && (await fetch(found.url).catch(() => null));
+          if (!audio?.ok) throw new Error(`The cut of ${song.original_filename} could not be fetched, so nothing was downloaded. Try again.`);
+          const same = names.get(found!.filename) ?? 0;
+          names.set(found!.filename, same + 1);
+          return { name: same ? found!.filename.replace(/\.mp3$/, ` (${same + 1}).mp3`) : found!.filename, input: await audio.blob() };
+        })
+      );
+      const url = URL.createObjectURL(await downloadZip(files).blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${project.name.replace(/[\\/:*?"<>|]/g, " ").trim() || "Project"} cuts.zip`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setZipping(false);
     }
   }
 
@@ -232,9 +244,9 @@ export function ProjectClient({ project, songs, userId }: Props) {
               </Button>
             )}
             {cutsReady.length > 0 && (
-              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={downloadAllCuts}>
+              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={downloadAllCuts} disabled={zipping}>
                 <Download className="mr-2 h-4 w-4" />
-                Download All
+                {zipping ? "Getting the cuts…" : "Download All"}
               </Button>
             )}
             <input
@@ -260,7 +272,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
         )}
 
         {error && (
-          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
+          <div role="alert" className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
             {error}
           </div>
         )}
@@ -307,7 +319,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
                       )}
                       {statusBadge(song.analysis_status)}
                       {song.cut_status === "ready" && (
-                        <Badge className="bg-violet-600">Cut ready</Badge>
+                        <Badge className="bg-violet-600">{isCutOld(song) ? "Cut from before your last change" : "Cut ready"}</Badge>
                       )}
                     </div>
                   </div>

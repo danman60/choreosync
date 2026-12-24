@@ -1,21 +1,20 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useState, useCallback, useImperativeHandle } from "react";
+import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Play, Pause, SkipBack } from "lucide-react";
 import { formatDuration, nameSongSections } from "@/lib/types";
 import type { SongSection, SectionTag } from "@/lib/types";
 
-const SECTION_COLORS: Record<string, string> = {
-  intro: "#dbeafe",
-  verse: "#d1fae5",
-  chorus: "#ddd6fe",
-  bridge: "#fef3c7",
-  outro: "#e5e7eb",
-  instrumental: "#fce7f3",
-};
+/** What a page can do with the player: play a stretch of the song, and ask where the song is. */
+export interface PlayerControls {
+  play: (from?: number, to?: number) => void;
+  time: () => number;
+}
 
 interface Props {
+  ref?: Ref<PlayerControls>;
   audioUrl: string;
   sections?: SongSection[];
   sectionTags?: Record<string, SectionTag>;
@@ -23,6 +22,7 @@ interface Props {
 }
 
 export function WaveformPlayer({
+  ref,
   audioUrl,
   sections,
   sectionTags,
@@ -35,8 +35,9 @@ export function WaveformPlayer({
   const [duration, setDuration] = useState(0);
   const [readyUrl, setReadyUrl] = useState<string | null>(null);
   const [errorUrl, setErrorUrl] = useState<string | null>(null);
-  const ready = readyUrl === audioUrl;
-  const failed = errorUrl === audioUrl;
+  const file = audioUrl.split("?")[0]; // a fresh link to the same file must not stop the music
+  const ready = readyUrl === file;
+  const failed = errorUrl === file;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -68,12 +69,12 @@ export function WaveformPlayer({
         setCurrentTime(0);
         setPlaying(false);
         setErrorUrl(null);
-        setReadyUrl(audioUrl);
+        setReadyUrl(file);
       });
 
       player.on("error", () => {
         if (!cancelled) {
-          setErrorUrl(audioUrl);
+          setErrorUrl(file);
           setReadyUrl(null);
           setPlaying(false);
         }
@@ -91,7 +92,7 @@ export function WaveformPlayer({
     }
 
     init().catch(() => {
-      if (!cancelled) setErrorUrl(audioUrl);
+      if (!cancelled) setErrorUrl(file);
     });
 
     return () => {
@@ -100,7 +101,10 @@ export function WaveformPlayer({
       ws?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioUrl]);
+  }, [file]);
+
+  const play = useCallback((from?: number, to?: number) => void wavesurferRef.current?.play(from, to), []);
+  useImperativeHandle(ref, () => ({ play, time: () => wavesurferRef.current?.getCurrentTime() ?? 0 }), [play]);
 
   const togglePlay = useCallback(() => {
     wavesurferRef.current?.playPause();
@@ -117,20 +121,22 @@ export function WaveformPlayer({
       {/* Section overlay bar */}
       {ready && sections && sections.length > 0 && duration > 0 && (
         <div className="relative h-7 rounded overflow-hidden bg-gray-100">
-          {nameSongSections(sections).map((sec) => {
+          {nameSongSections(sections).map((sec, index) => {
             const left = (sec.start / duration) * 100;
             const width = ((sec.end - sec.start) / duration) * 100;
             const tag = sectionTags?.[sec.name];
             const isTagged = tag && tag !== "SKIP";
             const isSkipped = tag === "SKIP";
-            const color = SECTION_COLORS[sec.label] || "#e5e7eb";
-            const bg = isSkipped ? "#fee2e2" : color;
+            const bg = isSkipped ? "#fee2e2" : isTagged ? "#ddd6fe" : "#ede9fe";
             return (
-              <div
+              <button
+                type="button"
                 key={sec.name}
+                onClick={() => play(sec.start, sec.end)}
+                aria-label={`Play part ${index + 1}`}
                 data-section-name={sec.name}
                 data-section-tag={tag ?? ""}
-                className={`absolute top-0 h-full flex items-center justify-center overflow-hidden text-[10px] border-r border-white ${
+                className={`absolute top-0 h-full cursor-pointer flex items-center justify-center overflow-hidden text-[10px] border-r border-white ${
                   isSkipped ? "text-[#991b1b] line-through font-semibold" : isTagged ? "text-[#111827] font-bold ring-1 ring-inset ring-violet-700" : "text-[#374151] font-medium"
                 }`}
                 style={{
@@ -138,15 +144,10 @@ export function WaveformPlayer({
                   width: `${width}%`,
                   backgroundColor: bg,
                 }}
-                title={`${sec.name}${tag ? ` · ${tag}` : ""} (${formatDuration(sec.start * 1000)} - ${formatDuration(sec.end * 1000)})`}
+                title={`Part ${index + 1}, ${formatDuration(sec.start * 1000)} to ${formatDuration(sec.end * 1000)}`}
               >
-                {width > 6 && (
-                  <>
-                    <span className="min-w-0 truncate px-0.5 sm:hidden">{sec.label === "instrumental" ? "Inst." : sec.label}</span>
-                    <span className="hidden min-w-0 truncate px-0.5 sm:block">{sec.label}</span>
-                  </>
-                )}
-              </div>
+                {width > 2.5 && <span>{index + 1}</span>}
+              </button>
             );
           })}
           {/* Playhead indicator */}

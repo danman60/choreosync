@@ -37,7 +37,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
   const [createError, setCreateError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [renameDialog, setRenameDialog] = useState<{ id: string; name: string } | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<Project | null>(null);
   const router = useRouter();
   const supabase = createClient();
 
@@ -230,7 +230,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
                         className="text-red-600"
                         onClick={(e) => {
                           e.preventDefault();
-                          setDeleteConfirm(project.id);
+                          setDeleteConfirm(project);
                         }}
                       >
                         <Trash2 className="mr-2 h-3.5 w-3.5" />
@@ -275,13 +275,13 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
       <Dialog open={!!deleteConfirm} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Project</DialogTitle>
+            <DialogTitle className="break-words">Delete &ldquo;{deleteConfirm?.name}&rdquo;?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-gray-600">
             This will permanently delete the project and all its songs. This cannot be undone.
           </p>
           <div className="flex gap-2 mt-4">
-            <Button variant="destructive" onClick={() => deleteConfirm && deleteProject(deleteConfirm)}>
+            <Button variant="destructive" onClick={() => deleteConfirm && deleteProject(deleteConfirm.id)}>
               Delete
             </Button>
             <Button variant="ghost" onClick={() => setDeleteConfirm(null)}>
