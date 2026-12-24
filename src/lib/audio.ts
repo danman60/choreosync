@@ -52,25 +52,27 @@ function findBeat(audio: Float32Array) {
   const steps = Math.floor(audio.length / HOP);
   const levels = Array.from({ length: steps }, (_, i) => loudness(audio, i * HOP, (i + 1) * HOP));
   const rises = levels.map((level, i) => Math.max(level - (levels[i - 1] ?? 0), 0));
-  const average = rises.reduce((a, b) => a + b, 0) / steps;
+  // Spread over the neighbours, so a beat that falls between two steps still matches the next one.
+  const smooth = rises.map((rise, i) => (rises[i - 1] ?? 0) + 2 * rise + (rises[i + 1] ?? 0));
+  const average = smooth.reduce((a, b) => a + b, 0) / steps;
   const match = (lag: number) => {
     let sum = 0;
-    for (let i = lag; i < steps; i++) sum += (rises[i] - average) * (rises[i - lag] - average);
+    for (let i = lag; i < steps; i++) sum += (smooth[i] - average) * (smooth[i - lag] - average);
     return sum;
   };
 
-  // 180 down to 60 beats a minute
+  // 180 down to 60 beats a minute. A drum on every second beat repeats best at half the tempo,
+  // so spacings near 120 beats a minute (half a second) count for more.
   const slowest = Math.min(steps - 1, Math.round(RATE / HOP));
-  let rough = Math.round(RATE / 3 / HOP);
-  let best = match(rough);
-  for (let lag = rough + 1; lag <= slowest; lag++) {
-    const score = match(lag);
+  let rough = 0;
+  let best = -Infinity;
+  for (let lag = Math.round(RATE / 3 / HOP); lag <= slowest; lag++) {
+    const score = match(lag) * Math.exp(-0.5 * Math.log2((lag * HOP * 2) / RATE) ** 2);
     if (score > best) [rough, best] = [lag, score];
   }
-  if (!(best / match(0) >= 0.06)) return { spacing: RATE / HOP / 2, first: 0, steady: false };
+  if (!(match(rough) / match(0) >= 0.06)) return { spacing: RATE / HOP / 2, first: 0, steady: false };
 
   // Whole steps drift by seconds over a full song, so fit the exact spacing against every beat.
-  const smooth = rises.map((rise, i) => (rises[i - 1] ?? 0) + 2 * rise + (rises[i + 1] ?? 0));
   let fit = { spacing: rough, first: 0, score: -1 };
   for (let spacing = rough - 0.6; spacing <= rough + 0.6; spacing += 0.002) {
     for (let first = 0; first <= spacing - 1; first++) {
