@@ -34,13 +34,14 @@ export async function POST(request: Request) {
 
   const downloads = await Promise.all(
     songs.map(async (song) => {
+      const filename = `cut-${song.original_filename.replace(/\.[^.]+$/, "")}.mp3`;
       const { data } = await supabase.storage
         .from("choreosync")
-        .createSignedUrl(song.cut_storage_path!, 3600);
+        .createSignedUrl(song.cut_storage_path!, 3600, { download: filename });
       return {
         songId: song.id,
         url: data?.signedUrl || null,
-        filename: `cut-${song.original_filename}`,
+        filename,
       };
     })
   );

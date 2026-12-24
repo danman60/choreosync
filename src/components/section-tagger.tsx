@@ -2,17 +2,16 @@
 
 import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SongSection, SectionTag } from "@/lib/types";
-import { formatDuration } from "@/lib/types";
+import { durationInWords, formatDuration, nameSongSections } from "@/lib/types";
 
 const TAGS: { value: SectionTag; label: string; color: string; desc: string }[] = [
-  { value: "KEEP", label: "KEEP", color: "bg-emerald-100 text-emerald-800 border-emerald-300", desc: "Include" },
-  { value: "SKIP", label: "SKIP", color: "bg-red-100 text-red-800 border-red-300", desc: "Exclude" },
-  { value: "MUST", label: "MUST", color: "bg-violet-100 text-violet-800 border-violet-300", desc: "Always include" },
-  { value: "OPEN", label: "OPEN", color: "bg-blue-100 text-blue-800 border-blue-300", desc: "Use as opening" },
-  { value: "FINALE", label: "FINALE", color: "bg-amber-100 text-amber-800 border-amber-300", desc: "Use as finale" },
+  { value: "KEEP", label: "Keep if it fits", color: "bg-emerald-100 text-emerald-800 border-emerald-300", desc: "Picked first when there is room" },
+  { value: "SKIP", label: "Leave out", color: "bg-red-100 text-red-800 border-red-300", desc: "Never in the cut" },
+  { value: "MUST", label: "Always keep", color: "bg-violet-100 text-violet-800 border-violet-300", desc: "Always in the cut, whole" },
+  { value: "OPEN", label: "Start here", color: "bg-blue-100 text-blue-800 border-blue-300", desc: "The cut opens with this part" },
+  { value: "FINALE", label: "End here", color: "bg-amber-100 text-amber-800 border-amber-300", desc: "The cut finishes with this part" },
 ];
 
 const SECTION_BG: Record<string, string> = {
@@ -23,6 +22,21 @@ const SECTION_BG: Record<string, string> = {
   outro: "bg-gray-50 border-gray-200",
   instrumental: "bg-pink-50 border-pink-200",
 };
+
+/** One sentence: what is chosen so far, against the length asked for. */
+function cutSummary(chosen: number, target: number, hasChoices: boolean) {
+  const [have, want, gap] = [chosen, target, Math.abs(chosen - target)].map(durationInWords);
+  const near = Math.abs(chosen - target) <= 5;
+  if (!hasChoices) {
+    return chosen - target < -5
+      ? `Only ${have} of music is available for a cut of ${want}.`
+      : `ChoreoSync will choose about ${want} from ${have} of music.`;
+  }
+  if (near) return `You have chosen ${have} for a cut of ${want}.`;
+  return chosen > target
+    ? `You have chosen ${have}. Your cut is ${want}, so that is ${gap} too long.`
+    : `Chosen so far: ${have}. Your cut is ${want}, so ChoreoSync fills the other ${gap}.`;
+}
 
 interface Props {
   sections: SongSection[];
@@ -40,13 +54,7 @@ export function SectionTagger({
   const [expandedHelp, setExpandedHelp] = useState(false);
 
   // Name sections (chorus1, chorus2, verse1, etc.)
-  const namedSections = useMemo(() => {
-    const counts: Record<string, number> = {};
-    return sections.map((sec) => {
-      counts[sec.label] = (counts[sec.label] || 0) + 1;
-      return { ...sec, name: `${sec.label}${counts[sec.label]}` };
-    });
-  }, [sections]);
+  const namedSections = useMemo(() => nameSongSections(sections), [sections]);
 
   // Calculate selected duration (simulate the algorithm)
   const selectedDuration = useMemo(() => {
@@ -64,6 +72,7 @@ export function SectionTagger({
     return total;
   }, [namedSections, sectionTags]);
 
+  const hasIncludedTags = Object.values(sectionTags).some((tag) => tag === "KEEP" || tag === "MUST" || tag === "OPEN" || tag === "FINALE");
   const targetSec = targetDurationMs ? targetDurationMs / 1000 : null;
   const durationDiff = targetSec ? selectedDuration - targetSec : null;
 
@@ -71,57 +80,35 @@ export function SectionTagger({
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base">Section Tags</CardTitle>
+          <CardTitle className="text-base">Choose the parts of the song</CardTitle>
           <button
-            className="text-xs text-violet-600 hover:underline"
+            className="min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 text-sm font-medium text-violet-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 sm:min-h-8"
+            aria-expanded={expandedHelp}
             onClick={() => setExpandedHelp(!expandedHelp)}
           >
-            {expandedHelp ? "Hide help" : "How tags work"}
+            {expandedHelp ? "Hide help" : "How this works"}
           </button>
         </div>
         {expandedHelp && (
-          <div className="text-xs text-gray-500 space-y-1 mt-2 p-3 bg-gray-50 rounded-lg">
-            <p>Tag sections to control which parts make it into your cut:</p>
+          <div className="text-sm text-gray-600 space-y-1 mt-2 p-3 bg-gray-50 rounded-lg">
+            <p>Say what you want for any part. Leave the rest blank and ChoreoSync picks for you.</p>
             <ul className="list-disc list-inside space-y-0.5">
-              <li><strong>No tags</strong> — AI auto-selects the best sections</li>
-              <li><strong>MUST</strong> — Always include this section</li>
-              <li><strong>KEEP</strong> — Prefer including this section</li>
-              <li><strong>SKIP</strong> — Never include this section</li>
-              <li><strong>OPEN</strong> — Use as the opening of your cut</li>
-              <li><strong>FINALE</strong> — Use as the big ending</li>
+              <li><strong>Always keep</strong>: this part is always in the cut, whole</li>
+              <li><strong>Keep if it fits</strong>: picked first when there is room</li>
+              <li><strong>Leave out</strong>: never in the cut</li>
+              <li><strong>Start here</strong>: the cut opens with this part</li>
+              <li><strong>End here</strong>: the cut finishes with this part</li>
             </ul>
           </div>
         )}
-        {targetSec && (
-          <div className="flex items-center gap-2 text-sm mt-2">
-            <span className="text-gray-500">
-              Selected: {formatDuration(selectedDuration * 1000)}
-            </span>
-            <span className="text-gray-400">/</span>
-            <span className="text-gray-500">
-              Target: {formatDuration(targetDurationMs!)}
-            </span>
-            {durationDiff !== null && (
-              <Badge
-                variant="outline"
-                className={
-                  Math.abs(durationDiff) <= 5
-                    ? "border-green-300 text-green-700"
-                    : durationDiff > 0
-                    ? "border-amber-300 text-amber-700"
-                    : "border-red-300 text-red-700"
-                }
-              >
-                {durationDiff > 0 ? "+" : ""}
-                {formatDuration(Math.abs(durationDiff) * 1000)}
-                {durationDiff > 0 ? " over" : " under"}
-              </Badge>
-            )}
-          </div>
+        {targetSec && durationDiff !== null && (
+          <p className={`mt-2 text-sm ${durationDiff > 5 && hasIncludedTags ? "font-medium text-amber-700" : durationDiff < -5 && !hasIncludedTags ? "font-medium text-red-700" : "text-gray-700"}`}>
+            {cutSummary(selectedDuration, targetSec, hasIncludedTags)}
+          </p>
         )}
       </CardHeader>
       <CardContent className="space-y-2">
-        {namedSections.map((sec) => {
+        {namedSections.map((sec, index) => {
           const currentTag = sectionTags[sec.name] || null;
           const bgClass = SECTION_BG[sec.label] || "bg-gray-50 border-gray-200";
           const duration = sec.end - sec.start;
@@ -129,23 +116,21 @@ export function SectionTagger({
           return (
             <div
               key={sec.name}
-              className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${bgClass}`}
+              className={`flex flex-col items-start gap-2 rounded-lg border px-3 py-2 sm:flex-row sm:items-center sm:gap-3 ${bgClass}`}
             >
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-gray-900 capitalize">
-                    {sec.label}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-gray-900">
+                    Part {index + 1} of {namedSections.length}
                   </span>
-                  <span className="text-xs text-gray-400">
-                    {formatDuration(sec.start * 1000)} — {formatDuration(sec.end * 1000)}
-                  </span>
-                  <span className="text-xs text-gray-400">
-                    ({formatDuration(duration * 1000)})
+                  <span className="text-sm text-gray-700 capitalize">{sec.label}</span>
+                  <span className="text-xs text-gray-600 tabular-nums">
+                    {formatDuration(sec.start * 1000)} to {formatDuration(sec.end * 1000)} ({durationInWords(duration)})
                   </span>
                 </div>
               </div>
 
-              <div className="flex gap-1">
+              <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap">
                 {TAGS.map((tag) => (
                   <button
                     key={tag.value}
@@ -155,11 +140,13 @@ export function SectionTagger({
                         currentTag === tag.value ? null : tag.value
                       )
                     }
-                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-all ${
+                    className={`min-h-11 min-w-0 rounded border px-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 sm:min-h-8 sm:px-2 ${
                       currentTag === tag.value
                         ? tag.color
-                        : "bg-white text-gray-400 border-gray-200 hover:border-gray-300"
+                        : "bg-white text-gray-600 border-gray-300 hover:border-gray-500"
                     }`}
+                    aria-pressed={currentTag === tag.value}
+                    aria-label={`${tag.label}: part ${index + 1}, ${sec.label}`}
                     title={tag.desc}
                   >
                     {tag.label}
@@ -174,14 +161,14 @@ export function SectionTagger({
           <Button
             variant="ghost"
             size="sm"
-            className="text-xs text-gray-400"
+            className="min-h-11 text-sm text-gray-600 sm:min-h-8"
             onClick={() => {
               for (const name of Object.keys(sectionTags)) {
                 onTagChange(name, null);
               }
             }}
           >
-            Clear all tags
+            Clear all choices
           </Button>
         )}
       </CardContent>

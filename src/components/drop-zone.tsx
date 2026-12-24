@@ -63,7 +63,7 @@ export function DropZone({ onDrop, disabled, children }: Props) {
           <p className="text-sm font-medium text-gray-600">
             {dragging ? "Drop files here" : "Drag & drop MP3/WAV files"}
           </p>
-          <p className="text-xs text-gray-400 mt-1">or click Upload Songs above</p>
+          <p className="text-xs text-gray-600 mt-1">or choose Upload above</p>
         </div>
       )}
     </div>

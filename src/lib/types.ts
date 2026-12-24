@@ -24,7 +24,7 @@ export const ROUTINE_LABELS: Record<RoutineType, string> = {
   small_group: "Small Group (2:45)",
   large_group: "Large Group (3:00)",
   production: "Production (4:00)",
-  custom: "Custom Duration",
+  custom: "My own length",
 };
 
 export interface Profile {
@@ -69,11 +69,33 @@ export interface SongSection {
   end: number; // seconds
 }
 
+// The server stops a job after 5 minutes.
+export const JOB_LIMIT_MS = 310_000;
+
+/** A job that stopped without finishing counts as failed, so its button comes back. */
+export function withoutStuckJob(song: Song): Song {
+  if (Date.now() - Date.parse(song.updated_at) < JOB_LIMIT_MS) return song;
+  return {
+    ...song,
+    analysis_status: song.analysis_status === "analyzing" ? "failed" : song.analysis_status,
+    cut_status: song.cut_status !== "generating" ? song.cut_status : song.cut_storage_path ? "ready" : "failed",
+  };
+}
+
+/** Stable per-label section names (intro1, verse1, verse2…). */
+export function nameSongSections(sections: SongSection[]) {
+  const counts: Record<string, number> = {};
+  return sections.map((section) => {
+    counts[section.label] = (counts[section.label] || 0) + 1;
+    return { ...section, name: `${section.label}${counts[section.label]}` };
+  });
+}
+
 export interface SongAnalysis {
   sections: SongSection[];
   beats: number[]; // beat timestamps in seconds
   downbeats: number[]; // downbeat timestamps
-  bpm: number;
+  bpm: number | null; // null when no clear beat was found
 }
 
 export interface CutMetadata {
@@ -81,6 +103,14 @@ export interface CutMetadata {
   crossfade_points: number[];
   tempo_adjustment_pct: number;
   final_duration_ms: number;
+}
+
+/** Seconds -> "8 seconds", "1 min 4 sec", "2 min". For sentences; formatDuration is for times on a clock. */
+export function durationInWords(seconds: number): string {
+  const total = Math.round(seconds);
+  if (total < 60) return `${total} second${total === 1 ? "" : "s"}`;
+  const rest = total % 60;
+  return `${Math.floor(total / 60)} min${rest ? ` ${rest} sec` : ""}`;
 }
 
 export function formatDuration(ms: number): string {

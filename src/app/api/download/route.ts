@@ -19,8 +19,8 @@ export async function GET(request: Request) {
   const songId = searchParams.get("songId");
   const type = searchParams.get("type") || "cut";
 
-  if (!songId) {
-    return NextResponse.json({ error: "songId required" }, { status: 400 });
+  if (!songId || !["cut", "original"].includes(type)) {
+    return NextResponse.json({ error: "Valid song and file type required" }, { status: 400 });
   }
 
   const { data: song } = await supabase
@@ -44,9 +44,10 @@ export async function GET(request: Request) {
     );
   }
 
+  const filename = type === "cut" ? `cut-${song.original_filename.replace(/\.[^.]+$/, "")}.mp3` : song.original_filename;
   const { data: signedUrl, error } = await supabase.storage
     .from("choreosync")
-    .createSignedUrl(storagePath, 3600); // 1 hour
+    .createSignedUrl(storagePath, 3600, { download: filename });
 
   if (error || !signedUrl) {
     return NextResponse.json(
@@ -57,9 +58,6 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     url: signedUrl.signedUrl,
-    filename:
-      type === "cut"
-        ? `cut-${song.original_filename}`
-        : song.original_filename,
+    filename,
   });
 }

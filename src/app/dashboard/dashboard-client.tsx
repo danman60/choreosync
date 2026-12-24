@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
@@ -33,6 +34,7 @@ interface Props {
 export function DashboardClient({ projects, songCounts, userEmail }: Props) {
   const [newProjectName, setNewProjectName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [renameDialog, setRenameDialog] = useState<{ id: string; name: string } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
@@ -43,11 +45,16 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
     e.preventDefault();
     if (!newProjectName.trim()) return;
     setCreating(true);
+    setCreateError(null);
 
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) {
+      setCreating(false);
+      setCreateError("Your session ended. Sign in again.");
+      return;
+    }
 
     const { error } = await supabase.from("cs_projects").insert({
       user_id: user.id,
@@ -58,6 +65,8 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
       setNewProjectName("");
       setDialogOpen(false);
       router.refresh();
+    } else {
+      setCreateError("Could not create the project. Check your connection and try again.");
     }
     setCreating(false);
   }
@@ -113,8 +122,9 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
           </Link>
           <div className="flex items-center gap-3">
             <span className="text-sm text-gray-500 hidden sm:inline">{userEmail}</span>
-            <Button variant="ghost" size="sm" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4" />
+            <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={handleSignOut}>
+              <LogOut className="h-4 w-4" aria-hidden />
+              Sign out
             </Button>
           </div>
         </div>
@@ -133,8 +143,10 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Create Project</DialogTitle>
+                <DialogDescription>Give your competition music project a name.</DialogDescription>
               </DialogHeader>
               <form onSubmit={createProject} className="space-y-4">
+                {createError && <p role="alert" className="text-sm text-red-600">{createError}</p>}
                 <div className="space-y-1.5">
                   <Label htmlFor="project-name">Project Name</Label>
                   <Input
@@ -197,7 +209,8 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="h-11 w-11 p-0 transition-opacity focus-visible:opacity-100 data-[state=open]:opacity-100 sm:h-8 sm:w-8 sm:opacity-0 sm:group-hover:opacity-100"
+                        aria-label={`Rename or delete ${project.name}`}
                         onClick={(e) => e.preventDefault()}
                       >
                         <MoreVertical className="h-4 w-4" />

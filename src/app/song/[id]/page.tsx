@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { SongClient } from "./song-client";
+import { withoutStuckJob } from "@/lib/types";
 import type { Song } from "@/lib/types";
 
 export default async function SongPage({
@@ -16,13 +17,18 @@ export default async function SongPage({
 
   if (!user) redirect("/login");
 
-  const { data: song } = await supabase
+  const { data } = await supabase
     .from("cs_songs")
     .select("*")
     .eq("id", id)
-    .single();
+    .single<Song>();
 
-  if (!song) notFound();
+  if (!data) notFound();
+
+  const song = withoutStuckJob(data);
+  if (song.analysis_status !== data.analysis_status || song.cut_status !== data.cut_status) {
+    await supabase.from("cs_songs").update({ analysis_status: song.analysis_status, cut_status: song.cut_status }).eq("id", id);
+  }
 
   // Get signed URLs for audio files
   const { data: originalUrl } = await supabase.storage
@@ -39,7 +45,7 @@ export default async function SongPage({
 
   return (
     <SongClient
-      song={song as Song}
+      song={song}
       audioUrl={originalUrl?.signedUrl || null}
       cutAudioUrl={cutUrl?.signedUrl || null}
     />

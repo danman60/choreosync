@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,10 @@ import {
 import Link from "next/link";
 import { WaveformPlayer } from "@/components/waveform-player";
 import { SectionTagger } from "@/components/section-tagger";
+import theme from "@/components/editor-theme.module.css";
+import { cn } from "@/lib/utils";
 import type { Song, RoutineType, SectionTag } from "@/lib/types";
-import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration } from "@/lib/types";
+import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, nameSongSections } from "@/lib/types";
 
 interface Props {
   song: Song;
@@ -43,44 +45,30 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pollTimer, setPollTimer] = useState<NodeJS.Timeout | null>(null);
   const router = useRouter();
   const supabase = createClient();
 
   const sections = song.analysis?.sections || [];
+  // "instrumental3" in the saved cut is shown as the same "Part 4" the choices list uses.
+  const partName = (name: string) => {
+    const index = nameSongSections(sections).findIndex((section) => section.name === name);
+    return index < 0 ? name : `Part ${index + 1} (${sections[index].label})`;
+  };
 
-  // Poll for status changes
-  const startPolling = useCallback(
-    (field: "analysis_status" | "cut_status", targetStatus: string) => {
-      if (pollTimer) clearInterval(pollTimer);
+  const reload = useCallback(async () => {
+    const { data } = await supabase.from("cs_songs").select("*").eq("id", song.id).single<Song>();
+    if (!data) return;
+    setSong(data);
+    if (data.analysis_status !== "analyzing" && data.cut_status !== "generating") router.refresh();
+  }, [supabase, song.id, router]);
 
-      const timer = setInterval(async () => {
-        const { data } = await supabase
-          .from("cs_songs")
-          .select("*")
-          .eq("id", song.id)
-          .single();
-
-        if (data) {
-          setSong(data as Song);
-          if (
-            data[field] === targetStatus ||
-            data[field] === "failed"
-          ) {
-            clearInterval(timer);
-            setPollTimer(null);
-            if (data[field] === targetStatus) {
-              router.refresh();
-            }
-          }
-        }
-      }, 3000);
-
-      setPollTimer(timer);
-      return () => clearInterval(timer);
-    },
-    [supabase, song.id, pollTimer, router]
-  );
+  // This page can be opened while the server is still working on the song: keep looking for the result.
+  const working = song.analysis_status === "analyzing" || song.cut_status === "generating";
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(reload, 3000);
+    return () => clearInterval(timer);
+  }, [working, reload]);
 
   async function handleAnalyze() {
     setAnalyzing(true);
@@ -91,13 +79,12 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ songId: song.id }),
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({ error: "The server took too long to answer. Try again." }));
       if (!resp.ok) throw new Error(data.error);
 
-      setSong((s) => ({ ...s, analysis_status: "analyzing" }));
-      startPolling("analysis_status", "ready");
+      await reload();
     } catch (err) {
-      setError(String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setAnalyzing(false);
     }
@@ -118,13 +105,12 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ songId: song.id }),
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({ error: "The server took too long to answer. Try again." }));
       if (!resp.ok) throw new Error(data.error);
 
-      setSong((s) => ({ ...s, cut_status: "generating" }));
-      startPolling("cut_status", "ready");
+      await reload();
     } catch (err) {
-      setError(String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setGenerating(false);
     }
@@ -143,10 +129,34 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
       a.download = data.filename;
       a.click();
     } catch (err) {
-      setError(String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setDownloading(false);
     }
+  }
+
+  function exportRecitalCut() {
+    const durationMs = song.cut_duration_ms;
+    if (song.cut_status !== "ready" || !durationMs || durationMs <= 0) return;
+
+    const title = song.original_filename.replace(/\.[^.]+$/, "");
+    const metadata = {
+      version: 1,
+      source: "choreosync",
+      projectId: song.project_id,
+      songId: song.id,
+      songTitle: title,
+      cutDurationMs: durationMs,
+      cutFilename: `cut-${title}.mp3`,
+      sourceUpdatedAt: song.updated_at,
+    };
+    const blob = new Blob([JSON.stringify(metadata, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `choreosync-cut-${song.id}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const [customMinutes, setCustomMinutes] = useState(
@@ -180,10 +190,24 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
   async function updateCustomDuration() {
     const targetMs = (customMinutes * 60 + customSeconds) * 1000;
-    await supabase
+    if (targetMs === song.target_duration_ms) {
+      if (error === "Enter a duration from 0:01 to 10:59.") setError(null);
+      return;
+    }
+    if (!Number.isInteger(customMinutes) || !Number.isInteger(customSeconds) ||
+        customMinutes < 0 || customMinutes > 10 || customSeconds < 0 || customSeconds > 59 || targetMs <= 0) {
+      setError("Enter a duration from 0:01 to 10:59.");
+      return;
+    }
+    const { error: updateError } = await supabase
       .from("cs_songs")
       .update({ target_duration_ms: targetMs })
       .eq("id", song.id);
+    if (updateError) {
+      setError("Could not save the duration. Try again.");
+      return;
+    }
+    setError(null);
     setSong((s) => ({ ...s, target_duration_ms: targetMs }));
   }
 
@@ -219,28 +243,28 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   const isGenerating = song.cut_status === "generating" || generating;
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className={cn(theme.workspace, "min-h-screen bg-gray-50")}>
       <header className="border-b bg-white">
         <div className="mx-auto max-w-5xl flex items-center gap-3 px-4 py-3">
-          <Link href={`/project/${song.project_id}`}>
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
+          <Button asChild variant="ghost" size="icon" className="h-11 w-11 sm:h-9 sm:w-9">
+            <Link href={`/project/${song.project_id}`} aria-label="Back to project">
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+            </Link>
+          </Button>
           <span className="text-xl font-bold text-gray-900">
             Choreo<span className="text-violet-600">Sync</span>
           </span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 space-y-6">
+      <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:space-y-6 sm:py-8">
         {/* Song header */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-balance break-words text-2xl font-bold text-gray-900">
               {song.original_filename}
             </h1>
-            <div className="flex items-center gap-3 mt-1 flex-wrap">
+            <div className="mt-1 flex flex-wrap items-center gap-3 tabular-nums">
               {song.bpm && (
                 <span className="text-sm text-gray-500">
                   {Math.round(song.bpm)} BPM
@@ -262,22 +286,21 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
                 className={isAnalyzed ? "bg-green-600" : ""}
               >
                 {song.analysis_status === "ready"
-                  ? "Analyzed"
+                  ? "Parts found"
                   : song.analysis_status === "analyzing"
-                  ? "Analyzing..."
+                  ? "Finding the parts…"
                   : song.analysis_status === "failed"
-                  ? "Analysis Failed"
-                  : "Not Analyzed"}
+                  ? "Could not find the parts"
+                  : "Parts not found yet"}
               </Badge>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-end gap-2 lg:justify-end">
             <Select
               value={song.routine_type || ""}
               onValueChange={(v) => updateRoutineType(v as RoutineType)}
             >
-              <SelectTrigger className="w-48">
+              <SelectTrigger aria-label="Routine type" className="min-h-11 w-full sm:min-h-9 sm:w-48">
                 <SelectValue placeholder="Routine type" />
               </SelectTrigger>
               <SelectContent>
@@ -289,33 +312,40 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
               </SelectContent>
             </Select>
             {song.routine_type === "custom" && (
-              <div className="flex items-center gap-1">
-                <Input
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={customMinutes}
-                  onChange={(e) => setCustomMinutes(Number(e.target.value))}
-                  onBlur={updateCustomDuration}
-                  className="w-16 text-center"
-                />
-                <span className="text-sm text-gray-500">:</span>
-                <Input
-                  type="number"
-                  min={0}
-                  max={59}
-                  value={customSeconds}
-                  onChange={(e) => setCustomSeconds(Number(e.target.value))}
-                  onBlur={updateCustomDuration}
-                  className="w-16 text-center"
-                />
+              <div role="group" aria-labelledby="cut-length" className="flex flex-wrap items-end gap-2">
+                <p id="cut-length" className="w-0 min-w-full text-sm font-medium text-gray-900">Length of the cut</p>
+                <label className="grid gap-1 text-xs font-medium text-gray-600">
+                  Minutes
+                  <Input
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={customMinutes}
+                    onChange={(e) => setCustomMinutes(Number(e.target.value))}
+                    onBlur={updateCustomDuration}
+                    className="min-h-11 w-20 text-center tabular-nums sm:min-h-9"
+                  />
+                </label>
+                <span aria-hidden className="pb-3 text-sm text-gray-500 sm:pb-2">:</span>
+                <label className="grid gap-1 text-xs font-medium text-gray-600">
+                  Seconds
+                  <Input
+                    type="number"
+                    min={0}
+                    max={59}
+                    value={customSeconds}
+                    onChange={(e) => setCustomSeconds(Number(e.target.value))}
+                    onBlur={updateCustomDuration}
+                    className="min-h-11 w-20 text-center tabular-nums sm:min-h-9"
+                  />
+                </label>
               </div>
             )}
           </div>
         </div>
 
         {error && (
-          <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
+          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
             {error}
           </div>
         )}
@@ -324,21 +354,13 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
         {audioUrl && (
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Original Audio</CardTitle>
+              <CardTitle className="text-base">The full song</CardTitle>
             </CardHeader>
             <CardContent>
               <WaveformPlayer
                 audioUrl={audioUrl}
                 sections={isAnalyzed ? sections : undefined}
-                selectedSections={
-                  Object.keys(sectionTags).length > 0
-                    ? new Set(
-                        Object.entries(sectionTags)
-                          .filter(([, t]) => t !== "SKIP")
-                          .map(([name]) => name)
-                      )
-                    : undefined
-                }
+                sectionTags={sectionTags}
               />
             </CardContent>
           </Card>
@@ -348,7 +370,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
         {!isAnalyzed && !isAnalyzing && (
           <Button onClick={handleAnalyze} disabled={analyzing} size="lg">
             <Wand2 className="mr-2 h-4 w-4" />
-            Analyze Song Structure
+            Find the parts of this song
           </Button>
         )}
 
@@ -357,10 +379,10 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             <CardContent className="py-8 text-center">
               <Loader2 className="h-8 w-8 animate-spin text-violet-600 mx-auto mb-3" />
               <p className="text-sm text-gray-600">
-                Analyzing song structure — detecting sections, beats, and BPM...
+                Listening to the song to find its parts and its beat…
               </p>
-              <p className="text-xs text-gray-400 mt-1">
-                This typically takes 60-90 seconds.
+              <p className="text-xs text-gray-600 mt-1">
+                This usually takes less than a minute.
               </p>
             </CardContent>
           </Card>
@@ -378,11 +400,12 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
         {/* Generate Cut button */}
         {isAnalyzed && hasRoutineType && (
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Button
               onClick={handleGenerate}
               disabled={isGenerating}
               size="lg"
+              className="min-h-11 flex-1 sm:flex-none"
             >
               {isGenerating ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -391,7 +414,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
               ) : (
                 <Scissors className="mr-2 h-4 w-4" />
               )}
-              {isCutReady ? "Regenerate Cut" : isGenerating ? "Generating..." : "Generate Cut"}
+              {isCutReady ? "Make the cut again" : isGenerating ? "Making the cut…" : "Make the cut"}
             </Button>
 
             {isCutReady && (
@@ -400,9 +423,10 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
                 size="lg"
                 onClick={handleDownload}
                 disabled={downloading}
+                className="min-h-11 flex-1 sm:flex-none"
               >
                 <Download className="mr-2 h-4 w-4" />
-                {downloading ? "Preparing..." : "Download Cut"}
+                {downloading ? "Getting it ready…" : "Download the cut"}
               </Button>
             )}
           </div>
@@ -413,10 +437,10 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             <CardContent className="py-8 text-center">
               <Loader2 className="h-8 w-8 animate-spin text-violet-600 mx-auto mb-3" />
               <p className="text-sm text-gray-600">
-                Generating your competition cut — extracting sections, crossfading, normalizing...
+                Making your cut: joining the parts smoothly and evening out the volume…
               </p>
-              <p className="text-xs text-gray-400 mt-1">
-                This typically takes 30-60 seconds.
+              <p className="text-xs text-gray-600 mt-1">
+                This usually takes less than a minute.
               </p>
             </CardContent>
           </Card>
@@ -424,13 +448,13 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
         {/* Cut Preview */}
         {isCutReady && cutAudioUrl && (
-          <Card className="border-violet-200 bg-violet-50/30">
+          <Card className="border-violet-200 bg-violet-50">
             <CardHeader className="pb-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-base">
                   Competition Cut
                 </CardTitle>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 tabular-nums">
                   {song.cut_duration_ms && (
                     <Badge variant="outline" className="border-violet-300 text-violet-700">
                       {formatDuration(song.cut_duration_ms)}
@@ -439,8 +463,9 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
                   {song.cut_metadata?.tempo_adjustment_pct !== undefined &&
                     song.cut_metadata.tempo_adjustment_pct !== 0 && (
                       <Badge variant="outline" className="border-gray-300 text-gray-600">
-                        Tempo {song.cut_metadata.tempo_adjustment_pct > 0 ? "+" : ""}
-                        {song.cut_metadata.tempo_adjustment_pct}%
+                        {/* the number is the change in length: above zero means the music was slowed */}
+                        {song.cut_metadata.tempo_adjustment_pct > 0 ? "Slowed to fit" : "Sped up to fit"}:{" "}
+                        {Math.abs(song.cut_metadata.tempo_adjustment_pct)}% {song.cut_metadata.tempo_adjustment_pct > 0 ? "longer" : "shorter"}
                       </Badge>
                     )}
                 </div>
@@ -448,12 +473,21 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             </CardHeader>
             <CardContent>
               <WaveformPlayer audioUrl={cutAudioUrl} />
+              {song.cut_duration_ms != null && song.cut_duration_ms > 0 && (
+                <div className="mt-4 space-y-2 border-t border-violet-200 pt-4">
+                  <p className="text-sm text-gray-700">This cut is {(song.cut_duration_ms / 1000).toFixed(3)} seconds long. To add its title and length to your StudioBeat recital, download the recital details.</p>
+                  <Button variant="outline" className="min-h-11 max-w-full sm:min-h-9" onClick={exportRecitalCut}>
+                    <Download className="mr-2 h-4 w-4" />
+                    Download recital details
+                  </Button>
+                </div>
+              )}
               {song.cut_metadata?.sections_used && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  <span className="text-xs text-gray-500">Sections used:</span>
+                  <span className="text-xs text-gray-500">Parts used:</span>
                   {song.cut_metadata.sections_used.map((s, i) => (
                     <Badge key={i} variant="secondary" className="text-xs capitalize">
-                      {s}
+                      {partName(s)}
                     </Badge>
                   ))}
                 </div>
@@ -467,7 +501,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
           <Card>
             <CardContent className="py-6 text-center">
               <p className="text-sm text-gray-600">
-                Select a routine type above to set the target duration, then generate your cut.
+                Choose a routine type at the top. It sets how long the cut should be.
               </p>
             </CardContent>
           </Card>

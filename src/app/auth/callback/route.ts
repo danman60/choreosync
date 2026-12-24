@@ -2,9 +2,11 @@ import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams, origin: requestOrigin } = new URL(request.url);
+  const origin = process.env.NEXT_PUBLIC_APP_URL ?? requestOrigin;
   const code = searchParams.get("code");
-  const redirect = searchParams.get("redirect") || "/dashboard";
+  const requested = searchParams.get("redirect") || "/dashboard";
+  const redirect = /^\/(?![/\\])\S*$/.test(requested) ? requested : "/dashboard";
 
   if (code) {
     const supabase = await createClient();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { DropZone } from "@/components/drop-zone";
+import theme from "@/components/editor-theme.module.css";
+import { cn } from "@/lib/utils";
 import type { Project, Song, RoutineType } from "@/lib/types";
 import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration } from "@/lib/types";
 
@@ -40,19 +42,21 @@ const ALLOWED_EXTENSIONS = /\.(mp3|wav)$/i;
 function statusBadge(status: string) {
   switch (status) {
     case "ready":
-      return <Badge variant="default" className="bg-green-600">Ready</Badge>;
+      return <Badge variant="default" className="bg-green-600">Parts found</Badge>;
     case "analyzing":
     case "generating":
-      return <Badge variant="secondary">Processing...</Badge>;
+      return <Badge variant="secondary">Finding the parts…</Badge>;
     case "failed":
-      return <Badge variant="destructive">Failed</Badge>;
+      return <Badge variant="destructive">Could not find the parts</Badge>;
     default:
-      return <Badge variant="outline">Pending</Badge>;
+      return <Badge variant="outline">Parts not found yet</Badge>;
   }
 }
 
 export function ProjectClient({ project, songs, userId }: Props) {
   const [uploading, setUploading] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const uploadInput = useRef<HTMLInputElement>(null);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -83,7 +87,8 @@ export function ProjectClient({ project, songs, userId }: Props) {
         const file = fileArray[i];
         setUploadProgress(`Uploading ${i + 1} of ${fileArray.length}: ${file.name}`);
 
-        const storagePath = `${userId}/${project.id}/${crypto.randomUUID()}-${file.name}`;
+        // The stored name leaves out the song's own name: storage refuses accents, brackets and other common characters.
+        const storagePath = `${userId}/${project.id}/${crypto.randomUUID()}${file.name.slice(-4).toLowerCase()}`;
 
         const { error: uploadError } = await supabase.storage
           .from("choreosync")
@@ -102,6 +107,8 @@ export function ProjectClient({ project, songs, userId }: Props) {
         });
 
         if (insertError) {
+          // no code means the answer got lost: the song may be saved, so its file stays
+          if (insertError.code) await supabase.storage.from("choreosync").remove([storagePath]);
           setError(`Failed to save ${file.name}: ${insertError.message}`);
         }
       }
@@ -115,7 +122,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
 
   async function updateRoutineType(songId: string, routineType: RoutineType) {
     const targetMs =
-      routineType === "custom" ? null : ROUTINE_DURATIONS[routineType];
+      routineType === "custom" ? 150000 : ROUTINE_DURATIONS[routineType]; // 2:30 until they change it on the song page
 
     await supabase
       .from("cs_songs")
@@ -125,13 +132,29 @@ export function ProjectClient({ project, songs, userId }: Props) {
     router.refresh();
   }
 
-  async function deleteSong(songId: string, storagePath: string) {
-    await supabase.storage.from("choreosync").remove([storagePath]);
-    await supabase.from("cs_songs").delete().eq("id", songId);
+  async function deleteSong(song: Song) {
+    if (!window.confirm(`Delete ${song.original_filename} and its cut?`)) return;
+    // the deleted row names its files as they are now, this page may be older than the last cut
+    const { data: deleted, error } = await supabase.from("cs_songs").delete().eq("id", song.id).select("storage_path, cut_storage_path").maybeSingle();
+    if (error) { setError("Could not delete the song."); return; }
+    const paths = [deleted?.storage_path, deleted?.cut_storage_path].filter(Boolean) as string[];
+    const { error: cleanupError } = paths.length ? await supabase.storage.from("choreosync").remove(paths) : { error: null };
+    if (cleanupError) setError("The song was removed, but its stored audio could not be cleared.");
     router.refresh();
   }
 
+  async function downloadSong(song: Song) {
+    const response = await fetch(`/api/download?songId=${song.id}&type=cut`);
+    const data = await response.json();
+    if (!response.ok) { setError(data.error); return; }
+    const link = document.createElement("a");
+    link.href = data.url;
+    link.download = data.filename;
+    link.click();
+  }
+
   async function analyzeAll() {
+    setFinding(true);
     const pending = songs.filter(
       (s) => s.analysis_status === "pending" || s.analysis_status === "failed"
     );
@@ -142,6 +165,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
         body: JSON.stringify({ songId: song.id }),
       });
     }
+    setFinding(false);
     router.refresh();
   }
 
@@ -176,24 +200,24 @@ export function ProjectClient({ project, songs, userId }: Props) {
   const cutsReady = songs.filter((s) => s.cut_status === "ready");
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className={cn(theme.workspace, "min-h-screen bg-gray-50")}>
       <header className="border-b bg-white">
         <div className="mx-auto max-w-5xl flex items-center gap-3 px-4 py-3">
-          <Link href="/dashboard">
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
+          <Button asChild variant="ghost" size="icon" className="h-11 w-11 sm:h-9 sm:w-9">
+            <Link href="/dashboard" aria-label="Back to projects">
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+            </Link>
+          </Button>
           <span className="text-xl font-bold text-gray-900">
             Choreo<span className="text-violet-600">Sync</span>
           </span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:py-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{project.name}</h1>
+            <h1 className="text-balance break-words text-2xl font-bold text-gray-900">{project.name}</h1>
             <p className="text-sm text-gray-500">
               {songs.length} song{songs.length !== 1 ? "s" : ""}
               {cutsReady.length > 0 &&
@@ -202,33 +226,30 @@ export function ProjectClient({ project, songs, userId }: Props) {
           </div>
           <div className="flex flex-wrap gap-2">
             {pendingAnalysis.length > 0 && (
-              <Button variant="outline" size="sm" onClick={analyzeAll}>
+              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={analyzeAll} disabled={finding}>
                 <Wand2 className="mr-2 h-4 w-4" />
-                Analyze All ({pendingAnalysis.length})
+                {finding ? "Finding the parts…" : `Find the parts in ${pendingAnalysis.length} song${pendingAnalysis.length !== 1 ? "s" : ""}`}
               </Button>
             )}
             {cutsReady.length > 0 && (
-              <Button variant="outline" size="sm" onClick={downloadAllCuts}>
+              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={downloadAllCuts}>
                 <Download className="mr-2 h-4 w-4" />
                 Download All
               </Button>
             )}
-            <label>
-              <input
-                type="file"
-                accept=".mp3,.wav,audio/mpeg,audio/wav"
-                multiple
-                className="hidden"
-                onChange={(e) => handleUpload(e.target.files)}
-                disabled={uploading}
-              />
-              <Button asChild size="sm" disabled={uploading}>
-                <span>
-                  <Upload className="mr-2 h-4 w-4" />
-                  {uploading ? "Uploading..." : "Upload"}
-                </span>
-              </Button>
-            </label>
+            <input
+              ref={uploadInput}
+              type="file"
+              accept=".mp3,.wav,audio/mpeg,audio/wav"
+              multiple
+              className="hidden"
+              onChange={(e) => handleUpload(e.target.files)}
+              disabled={uploading}
+            />
+            <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={uploading} onClick={() => uploadInput.current?.click()}>
+              <Upload className="mr-2 h-4 w-4" aria-hidden />
+              {uploading ? "Uploading..." : "Upload"}
+            </Button>
           </div>
         </div>
 
@@ -259,20 +280,20 @@ export function ProjectClient({ project, songs, userId }: Props) {
         ) : (
           <div className="space-y-3">
             {songs.map((song) => (
-              <Card key={song.id} className="hover:shadow-sm transition-shadow">
-                <CardContent className="flex items-center gap-4 py-4">
-                  <Link href={`/song/${song.id}`} className="shrink-0">
+              <Card key={song.id} className="py-0 hover:shadow-sm transition-shadow">
+                <CardContent className="flex flex-wrap items-center gap-3 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-6">
+                  <Link href={`/song/${song.id}`} aria-hidden="true" tabIndex={-1} className="shrink-0">
                     <Disc3 className="h-8 w-8 text-violet-500 hover:text-violet-700 transition-colors" />
                   </Link>
 
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 basis-[calc(100%-3rem)] min-w-0 sm:basis-auto">
                     <Link
                       href={`/song/${song.id}`}
-                      className="text-sm font-medium text-gray-900 hover:text-violet-600 truncate block"
+                      className="text-sm font-medium text-gray-900 hover:text-violet-600 break-words block"
                     >
                       {song.original_filename}
                     </Link>
-                    <div className="flex items-center gap-3 mt-1">
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
                       {song.original_duration_ms && (
                         <span className="flex items-center gap-1 text-xs text-gray-500">
                           <Clock className="h-3 w-3" />
@@ -286,7 +307,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
                       )}
                       {statusBadge(song.analysis_status)}
                       {song.cut_status === "ready" && (
-                        <Badge className="bg-violet-600">Cut Ready</Badge>
+                        <Badge className="bg-violet-600">Cut ready</Badge>
                       )}
                     </div>
                   </div>
@@ -311,21 +332,22 @@ export function ProjectClient({ project, songs, userId }: Props) {
                     </Select>
                   </div>
 
-                  <div className="flex gap-1">
+                  <div className="flex w-full shrink-0 justify-end gap-1 sm:w-auto">
                     {song.cut_status === "ready" && (
-                      <Link href={`/song/${song.id}`}>
-                        <Button variant="ghost" size="sm">
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      </Link>
+                      <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" aria-label={`Download cut for ${song.original_filename}`} onClick={() => downloadSong(song)}>
+                        <Download className="h-4 w-4" aria-hidden />
+                        <span className="sm:sr-only">Download cut</span>
+                      </Button>
                     )}
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => deleteSong(song.id, song.storage_path)}
-                      className="text-red-500 hover:text-red-700"
+                      aria-label={`Delete ${song.original_filename}`}
+                      onClick={() => deleteSong(song)}
+                      className="min-h-11 text-red-500 hover:text-red-700 sm:min-h-8"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                      <span className="sm:sr-only">Delete</span>
                     </Button>
                   </div>
                 </CardContent>
