@@ -43,7 +43,7 @@ export default function LandingPage() {
               <source media="(max-width: 640px)" srcSet="/demo-cut-mobile.png" />
               <Image src="/demo-cut-desktop.png" width={1440} height={900} priority alt="Actual ChoreoSync editor showing chosen parts, the finished cut and its download buttons" className="h-auto w-full" />
             </picture>
-            <figcaption className="border-t border-[#e5e7eb] bg-[#ffffff] px-4 py-3 text-sm text-[#4b5563]">The ChoreoSync editor with a made-up sample song.</figcaption>
+            <figcaption className="border-t border-[#e5e7eb] bg-[#ffffff] px-4 py-3 text-sm text-[#4b5563]">The ChoreoSync editor with a cut of <a className="underline" href="https://commons.wikimedia.org/wiki/File:Josh_Woodward_-_21_-_Airplane_Mode.ogg">&ldquo;Airplane Mode&rdquo; by Josh Woodward</a> (<a className="underline" href="https://creativecommons.org/licenses/by/3.0/us/">CC BY 3.0 US</a>).</figcaption>
           </figure>
         </section>
 
