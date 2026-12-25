@@ -30,6 +30,7 @@ import { SectionTagger } from "@/components/section-tagger";
 import { TempoPanel } from "@/components/tempo-panel";
 import theme from "@/components/editor-theme.module.css";
 import { cn } from "@/lib/utils";
+import { saveCut } from "@/lib/save-cut";
 import type { Song, RoutineType, SectionTag } from "@/lib/types";
 import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld, nameSongSections } from "@/lib/types";
 
@@ -161,15 +162,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   async function handleDownload() {
     setDownloading(true);
     try {
-      const resp = await fetch(`/api/download?songId=${song.id}&type=cut`);
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error);
-
-      // Trigger browser download
-      const a = document.createElement("a");
-      a.href = data.url;
-      a.download = data.filename;
-      a.click();
+      await saveCut(song.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
