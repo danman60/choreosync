@@ -373,7 +373,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
         </div>
 
         {error && (
-          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
+          <div role="alert" className="sticky top-2 z-10 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
             {error}
           </div>
         )}
