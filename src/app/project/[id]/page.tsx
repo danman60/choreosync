@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { ProjectClient } from "./project-client";
+import { withoutStuckJob } from "@/lib/types";
 import type { Project, Song } from "@/lib/types";
 
 export default async function ProjectPage({
@@ -33,7 +34,7 @@ export default async function ProjectPage({
   return (
     <ProjectClient
       project={project as Project}
-      songs={(songs as Song[]) || []}
+      songs={((songs as Song[]) || []).map(withoutStuckJob)}
       userId={user.id}
     />
   );

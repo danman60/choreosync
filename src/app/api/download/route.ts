@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   const filename = type === "cut" ? `cut-${song.original_filename.replace(/\.[^.]+$/, "")}.mp3` : song.original_filename;
   const { data: signedUrl, error } = await supabase.storage
     .from("choreosync")
-    .createSignedUrl(storagePath, 3600, { download: filename });
+    .createSignedUrl(storagePath, 3600);
 
   if (error || !signedUrl) {
     return NextResponse.json(
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    url: signedUrl.signedUrl,
+    url: `${signedUrl.signedUrl}&download=${encodeURIComponent(filename)}`, // the library would leave & and # in the name as they are
     filename,
   });
 }

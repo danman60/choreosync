@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { downloadZip } from "client-zip";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -71,6 +71,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
       setError(null);
 
       const fileArray = Array.from(files);
+      const failed: string[] = [];
 
       for (const file of fileArray) {
         if (!ALLOWED_EXTENSIONS.test(file.name)) {
@@ -94,11 +95,11 @@ export function ProjectClient({ project, songs, userId }: Props) {
 
         const { error: uploadError } = await supabase.storage
           .from("choreosync")
-          .upload(storagePath, file);
+          .upload(storagePath, new File([file], file.name, { type: /\.wav$/i.test(file.name) ? "audio/wav" : "audio/mpeg" })); // storage refuses some names computers give a WAV
 
         if (uploadError) {
           console.error("upload failed:", uploadError);
-          setError(`${file.name} could not be uploaded. Check your connection and try again.`);
+          failed.push(file.name);
           continue;
         }
 
@@ -113,16 +114,25 @@ export function ProjectClient({ project, songs, userId }: Props) {
           // no code means the answer got lost: the song may be saved, so its file stays
           if (insertError.code) await supabase.storage.from("choreosync").remove([storagePath]);
           console.error("song could not be saved:", insertError);
-          setError(`${file.name} could not be uploaded. Check your connection and try again.`);
+          failed.push(file.name);
         }
       }
 
+      if (failed.length) setError(`${failed.join(", ")} could not be uploaded. Check your connection and try again.`);
       setUploading(false);
       setUploadProgress(null);
       router.refresh();
     },
     [supabase, userId, project.id, router]
   );
+
+  // A song can be worked on from its own page or another tab: keep looking for the result.
+  const working = songs.some((s) => s.analysis_status === "analyzing" || s.cut_status === "generating");
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(timer);
+  }, [working, router]);
 
   async function updateRoutineType(songId: string, routineType: RoutineType) {
     const targetMs =
@@ -165,13 +175,26 @@ export function ProjectClient({ project, songs, userId }: Props) {
     const pending = songs.filter(
       (s) => s.analysis_status === "pending" || s.analysis_status === "failed"
     );
+    const problems: string[] = [];
     for (const song of pending) {
-      await fetch("/api/analyze", {
+      // This list can be old. Finding the parts again would clear the choices made for them since.
+      const { data: now } = await supabase.from("cs_songs").select("analysis_status").eq("id", song.id).maybeSingle();
+      if (now?.analysis_status === "ready") continue;
+      const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ songId: song.id }),
-      }).catch(() => setError(NO_CONNECTION));
+      }).catch(() => null);
+      if (!response) {
+        problems.push(NO_CONNECTION);
+        break;
+      }
+      if (!response.ok && response.status !== 409) {
+        const data = await response.json().catch(() => null);
+        problems.push(`${song.original_filename}: ${data?.error ?? "The server took too long to answer. Try again."}`);
+      }
     }
+    if (problems.length) setError(problems.join(" "));
     setFinding(false);
     router.refresh();
   }
@@ -323,7 +346,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
                       )}
                       {song.bpm && (
                         <span className="text-xs text-gray-500">
-                          {Math.round(song.bpm)} BPM
+                          {song.bpm} BPM
                         </span>
                       )}
                       {statusBadge(song.analysis_status)}
