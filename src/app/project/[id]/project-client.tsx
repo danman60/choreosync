@@ -60,6 +60,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
   const [finding, setFinding] = useState(false);
   const [zipping, setZipping] = useState(false);
   const uploadInput = useRef<HTMLInputElement>(null);
+  const ownLength = useRef<Record<string, number>>({}); // by song: another type overwrites the saved length
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -135,9 +136,10 @@ export function ProjectClient({ project, songs, userId }: Props) {
     return () => clearInterval(timer);
   }, [working, router]);
 
-  async function updateRoutineType(songId: string, routineType: RoutineType) {
+  async function updateRoutineType({ id: songId, routine_type, target_duration_ms }: Song, routineType: RoutineType) {
+    if (routine_type === "custom" && target_duration_ms) ownLength.current[songId] = target_duration_ms;
     const targetMs =
-      routineType === "custom" ? 150000 : ROUTINE_DURATIONS[routineType]; // 2:30 until they change it on the song page
+      routineType === "custom" ? ownLength.current[songId] ?? 150000 : ROUTINE_DURATIONS[routineType]; // 2:30 until they change it on the song page
 
     setError(null);
     const { error: saveError } = await supabase
@@ -356,7 +358,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
                     <Select
                       value={song.routine_type || ""}
                       onValueChange={(v) =>
-                        updateRoutineType(song.id, v as RoutineType)
+                        updateRoutineType(song, v as RoutineType)
                       }
                     >
                       <SelectTrigger className="w-44">
