@@ -340,7 +340,9 @@ export async function buildCut(song: Song, file: string, output: string): Promis
         if ((option === list || atEnd) && music + tail <= target + 0.001 && (!longestUnder || music + tail > measure(longestUnder.list) + longestUnder.tail)) longestUnder = { list: option, tail };
         if (speed < 0.95 || speed > 1.05) continue;
         const plainEnd = longestTail || option.at(-1) === closing ? 0 : 1; // an ending that cannot ring on is second best
-        const worth = (choice.score * (target / (8 * beat))) / list.length - 40 * Math.abs(speed - 1) - plainEnd - (option === list ? 0 : atEnd ? 1 : 1000);
+        // the score leaves the ending out, so a last part marked "Keep if it fits" gets its points here
+        const lastKept = !finale.length && ending[0]?.tag === "KEEP" ? closing.score : 0;
+        const worth = ((choice.score + lastKept) * (target / (8 * beat))) / list.length - 40 * Math.abs(speed - 1) - plainEnd - (option === list ? 0 : atEnd ? 1 : 1000);
         if (!best || worth > best.worth) best = { list: option, tail, speed, worth, four: option === list || atEnd ? undefined : four };
       }
     }
@@ -433,7 +435,7 @@ export async function buildCut(song: Song, file: string, output: string): Promis
   if (analysis.wanders && joins.length) notes.push("This song speeds up and slows down, so listen to every join before you use the cut.");
   return {
     sections_used: used,
-    sections_halved: used.filter((name) => list.filter((e) => e.part === name).length < eights.filter((e) => e.part === name).length),
+    sections_halved: used.filter((name) => list.filter((e) => e.part === name).length === 1 && eights.filter((e) => e.part === name).length > 1),
     crossfade_points: joins.map((join) => Math.round(join * 1000)),
     tempo_adjustment_pct: Math.round((speed - 1) * 1000) / 10,
     final_duration_ms: heard,
