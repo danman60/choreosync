@@ -50,7 +50,11 @@ export function WaveformPlayer({
     let ws: import("wavesurfer.js").default | undefined;
 
     async function init() {
-      const WaveSurfer = (await import("wavesurfer.js")).default;
+      const path = decodeURIComponent(file.split("/choreosync/")[1]);
+      const [{ default: WaveSurfer }, wave] = await Promise.all([
+        import("wavesurfer.js"),
+        fetch(`/api/wave?path=${encodeURIComponent(path)}`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined),
+      ]);
       if (cancelled) return;
       const player = WaveSurfer.create({
         container: container!,
@@ -64,6 +68,8 @@ export function WaveformPlayer({
         height: 100,
         normalize: true,
         url: audioUrl,
+        // Given the wave, the library plays the sound while it comes in. Without it, it fetches the whole file first.
+        peaks: wave && [wave],
       });
 
       ws = player;

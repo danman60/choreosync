@@ -26,14 +26,14 @@ async function ffmpeg(args: string[], input?: Buffer) {
   return (await running).stdout;
 }
 
-async function decode(file: string, rate: number, channels: 1 | 2, most = MAX_SECONDS + 1) {
+async function decode(file: string, rate: number, channels: 1 | 2, most = MAX_SECONDS + 1, input?: Buffer) {
   let raw: Buffer;
   try {
     // Uploads are read only as MP3 or WAV, so a playlist renamed to .mp3 cannot make ffmpeg open other files or addresses.
     raw = await ffmpeg([
       ...["-format_whitelist", "mp3,wav", "-protocol_whitelist", "file,pipe", "-i", file],
       ...["-vn", "-t", `${most}`, "-f", "f32le", "-ac", `${channels}`, "-ar", `${rate}`, "-"],
-    ]);
+    ], input);
   } catch (error) {
     // a number means ffmpeg ran and refused the file; anything else is our own fault
     if (typeof (error as { code?: unknown }).code !== "number") throw error;
@@ -177,6 +177,17 @@ function findSoundEnd(audio: Float32Array, perSecond: number) {
 }
 
 const thousandths = (seconds: number) => Math.round(seconds * 1000) / 1000;
+
+/** What the page needs to draw a sound: the loudest moment in each of 3000 even stretches, ten for every bar on the widest page. */
+export async function measureWave(sound: Buffer) {
+  const audio = await decode("pipe:0", 8000, 1, MAX_SECONDS + 1, sound);
+  if (audio.length / 8000 > MAX_SECONDS) throw new SongError("This file is longer than 15 minutes.");
+  return Array.from({ length: 3000 }, (_, i) => {
+    let most = 0;
+    for (let at = Math.floor((i * audio.length) / 3000); at < ((i + 1) * audio.length) / 3000; at++) most = Math.max(most, Math.abs(audio[at]));
+    return thousandths(most);
+  });
+}
 
 export async function analyzeTrack(file: string, hint: BeatHint = {}) {
   const audio = await decode(file, RATE, 1);

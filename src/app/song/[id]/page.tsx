@@ -30,16 +30,16 @@ export default async function SongPage({
     await supabase.from("cs_songs").update({ analysis_status: song.analysis_status, cut_status: song.cut_status }).eq("id", id);
   }
 
-  // Get signed URLs for audio files
+  // Get signed URLs for audio files. The sound is fetched as it plays, so a page left open for a day must still play.
   const { data: originalUrl } = await supabase.storage
     .from("choreosync")
-    .createSignedUrl(song.storage_path, 3600);
+    .createSignedUrl(song.storage_path, 86400);
 
   let cutUrl: { signedUrl: string } | null = null;
   if (song.cut_storage_path) {
     const { data } = await supabase.storage
       .from("choreosync")
-      .createSignedUrl(song.cut_storage_path, 3600);
+      .createSignedUrl(song.cut_storage_path, 86400);
     cutUrl = data;
   }
 

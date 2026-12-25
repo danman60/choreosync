@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/analyze": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/generate": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/wave": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
 };
 
