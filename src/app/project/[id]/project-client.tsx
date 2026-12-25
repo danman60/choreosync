@@ -27,6 +27,7 @@ import {
 import Link from "next/link";
 import { DropZone } from "@/components/drop-zone";
 import theme from "@/components/editor-theme.module.css";
+import { saveCut } from "@/lib/save-cut";
 import { cn, NO_CONNECTION, problemText } from "@/lib/utils";
 import type { Project, Song, RoutineType } from "@/lib/types";
 import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld } from "@/lib/types";
@@ -160,13 +161,8 @@ export function ProjectClient({ project, songs, userId }: Props) {
   }
 
   async function downloadSong(song: Song) {
-    const response = await fetch(`/api/download?songId=${song.id}&type=cut`).catch(() => null);
-    const data = await response?.json().catch(() => null);
-    if (!response?.ok) { setError(data?.error ?? NO_CONNECTION); return; }
-    const link = document.createElement("a");
-    link.href = data.url;
-    link.download = data.filename;
-    link.click();
+    setError(null);
+    await saveCut(song.id).catch((err) => setError(problemText(err)));
   }
 
   async function analyzeAll() {
