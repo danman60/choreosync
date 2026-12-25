@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
+import { NO_CONNECTION } from "@/lib/utils";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
@@ -54,7 +55,7 @@ export function LoginForm() {
         },
       });
       if (error) {
-        setError(error.message);
+        setError(error.status ? error.message : NO_CONNECTION); // no status: the request never arrived
       } else {
         setMessage("Check your email for a confirmation link.");
       }
@@ -64,7 +65,7 @@ export function LoginForm() {
         password,
       });
       if (error) {
-        setError(error.message);
+        setError(error.status ? error.message : NO_CONNECTION); // no status: the request never arrived
       } else {
         router.push(redirect);
         router.refresh();

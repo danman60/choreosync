@@ -331,6 +331,8 @@ export async function buildCut(song: Song, file: string, output: string): Promis
       const shorter = four && list.map((e) => (e === four ? { ...e, end: e.one + 4 * beat } : e));
       for (const option of shorter ? [list, shorter] : [list]) {
         const music = measure(option);
+        // what is left after the song's last whole count of eight can be half a second: not a cut on its own
+        if (option.length === 1 && option[0] === closing && usable.length > 1 && music < 4 * beat) continue;
         const longestTail = ring(option);
         const tail = Math.min(longestTail, Math.max(Math.min(2 * beat, longestTail), target - music));
         const speed = target / (music + tail);

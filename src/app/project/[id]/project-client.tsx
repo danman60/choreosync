@@ -27,7 +27,7 @@ import {
 import Link from "next/link";
 import { DropZone } from "@/components/drop-zone";
 import theme from "@/components/editor-theme.module.css";
-import { cn } from "@/lib/utils";
+import { cn, NO_CONNECTION, problemText } from "@/lib/utils";
 import type { Project, Song, RoutineType } from "@/lib/types";
 import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld } from "@/lib/types";
 
@@ -97,7 +97,8 @@ export function ProjectClient({ project, songs, userId }: Props) {
           .upload(storagePath, file);
 
         if (uploadError) {
-          setError(`Failed to upload ${file.name}: ${uploadError.message}`);
+          console.error("upload failed:", uploadError);
+          setError(`${file.name} could not be uploaded. Check your connection and try again.`);
           continue;
         }
 
@@ -111,7 +112,8 @@ export function ProjectClient({ project, songs, userId }: Props) {
         if (insertError) {
           // no code means the answer got lost: the song may be saved, so its file stays
           if (insertError.code) await supabase.storage.from("choreosync").remove([storagePath]);
-          setError(`Failed to save ${file.name}: ${insertError.message}`);
+          console.error("song could not be saved:", insertError);
+          setError(`${file.name} could not be uploaded. Check your connection and try again.`);
         }
       }
 
@@ -126,10 +128,12 @@ export function ProjectClient({ project, songs, userId }: Props) {
     const targetMs =
       routineType === "custom" ? 150000 : ROUTINE_DURATIONS[routineType]; // 2:30 until they change it on the song page
 
-    await supabase
+    setError(null);
+    const { error: saveError } = await supabase
       .from("cs_songs")
       .update({ routine_type: routineType, target_duration_ms: targetMs })
       .eq("id", songId);
+    if (saveError) setError("Your last change could not be saved. Check your connection and try again.");
 
     router.refresh();
   }
@@ -146,9 +150,9 @@ export function ProjectClient({ project, songs, userId }: Props) {
   }
 
   async function downloadSong(song: Song) {
-    const response = await fetch(`/api/download?songId=${song.id}&type=cut`);
-    const data = await response.json();
-    if (!response.ok) { setError(data.error); return; }
+    const response = await fetch(`/api/download?songId=${song.id}&type=cut`).catch(() => null);
+    const data = await response?.json().catch(() => null);
+    if (!response?.ok) { setError(data?.error ?? NO_CONNECTION); return; }
     const link = document.createElement("a");
     link.href = data.url;
     link.download = data.filename;
@@ -157,6 +161,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
 
   async function analyzeAll() {
     setFinding(true);
+    setError(null);
     const pending = songs.filter(
       (s) => s.analysis_status === "pending" || s.analysis_status === "failed"
     );
@@ -165,7 +170,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ songId: song.id }),
-      });
+      }).catch(() => setError(NO_CONNECTION));
     }
     setFinding(false);
     router.refresh();
@@ -200,7 +205,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(problemText(err));
     } finally {
       setZipping(false);
     }
@@ -255,7 +260,10 @@ export function ProjectClient({ project, songs, userId }: Props) {
               accept=".mp3,.wav,audio/mpeg,audio/wav"
               multiple
               className="hidden"
-              onChange={(e) => handleUpload(e.target.files)}
+              onChange={(e) => {
+                handleUpload(e.target.files);
+                e.target.value = ""; // or the browser ignores the same file chosen again after a failed upload
+              }}
               disabled={uploading}
             />
             <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={uploading} onClick={() => uploadInput.current?.click()}>

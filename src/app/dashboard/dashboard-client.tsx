@@ -42,6 +42,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [renameDialog, setRenameDialog] = useState<{ id: string; name: string } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<Project | null>(null);
+  const [changeError, setChangeError] = useState<string | null>(null);
   const router = useRouter();
   const supabase = createClient();
 
@@ -79,32 +80,28 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
     e.preventDefault();
     if (!renameDialog || !renameDialog.name.trim()) return;
 
-    await supabase
+    const { error } = await supabase
       .from("cs_projects")
       .update({ name: renameDialog.name.trim() })
       .eq("id", renameDialog.id);
+    if (error) return setChangeError("Could not rename the project. Check your connection and try again.");
 
     setRenameDialog(null);
     router.refresh();
   }
 
   async function deleteProject(id: string) {
-    // Songs will cascade-delete in DB, but we should also clean storage
-    const { data: songs } = await supabase
+    // The songs go with their project, so their files are looked up first and removed last:
+    // a delete that fails must not leave songs without their music.
+    const { data: songs, error: readError } = await supabase
       .from("cs_songs")
       .select("storage_path, cut_storage_path")
       .eq("project_id", id);
+    const { error } = readError ? { error: readError } : await supabase.from("cs_projects").delete().eq("id", id);
+    if (error) return setChangeError("Could not delete the project. Check your connection and try again.");
 
-    if (songs && songs.length > 0) {
-      const paths = songs
-        .flatMap((s) => [s.storage_path, s.cut_storage_path])
-        .filter(Boolean) as string[];
-      if (paths.length > 0) {
-        await supabase.storage.from("choreosync").remove(paths);
-      }
-    }
-
-    await supabase.from("cs_projects").delete().eq("id", id);
+    const paths = (songs ?? []).flatMap((s) => [s.storage_path, s.cut_storage_path]).filter(Boolean) as string[];
+    if (paths.length > 0) await supabase.storage.from("choreosync").remove(paths);
     setDeleteConfirm(null);
     router.refresh();
   }
@@ -208,7 +205,8 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
 
                 {/* Context menu */}
                 <div className="absolute top-3 right-3">
-                  <DropdownMenu>
+                  {/* not modal: Rename and Delete open a window from here, and closing it would put back the menu's lock on the whole page */}
+                  <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant="ghost"
@@ -224,6 +222,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
                       <DropdownMenuItem
                         onClick={(e) => {
                           e.preventDefault();
+                          setChangeError(null);
                           setRenameDialog({ id: project.id, name: project.name });
                         }}
                       >
@@ -234,6 +233,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
                         className="text-red-600"
                         onClick={(e) => {
                           e.preventDefault();
+                          setChangeError(null);
                           setDeleteConfirm(project);
                         }}
                       >
@@ -256,6 +256,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
             <DialogTitle>Rename Project</DialogTitle>
           </DialogHeader>
           <form onSubmit={renameProject} className="space-y-4">
+            {changeError && <p role="alert" className="text-sm text-red-600">{changeError}</p>}
             <Input
               value={renameDialog?.name || ""}
               onChange={(e) =>
@@ -284,6 +285,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
           <p className="text-sm text-gray-600">
             This will permanently delete the project and all its songs. This cannot be undone.
           </p>
+          {changeError && <p role="alert" className="text-sm text-red-600">{changeError}</p>}
           <div className="flex gap-2 mt-4">
             <Button variant="destructive" onClick={() => deleteConfirm && deleteProject(deleteConfirm.id)}>
               Delete

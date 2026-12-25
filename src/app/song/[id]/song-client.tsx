@@ -29,7 +29,7 @@ import type { PlayerControls } from "@/components/waveform-player";
 import { SectionTagger } from "@/components/section-tagger";
 import { TempoPanel } from "@/components/tempo-panel";
 import theme from "@/components/editor-theme.module.css";
-import { cn } from "@/lib/utils";
+import { cn, problemText } from "@/lib/utils";
 import type { Song, RoutineType, SectionTag } from "@/lib/types";
 import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld, nameSongSections } from "@/lib/types";
 
@@ -126,7 +126,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
       setSectionTags({});
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(problemText(err));
     } finally {
       setAnalyzing(false);
     }
@@ -152,7 +152,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(problemText(err));
     } finally {
       setGenerating(false);
     }
@@ -171,7 +171,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
       a.download = data.filename;
       a.click();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(problemText(err));
     } finally {
       setDownloading(false);
     }
