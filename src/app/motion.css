@@ -1,0 +1,137 @@
+/* ChoreoSync motion layer. Every rule maps to a real element; durations, distances and easings are the shared
+   transitions-dev scale. All of it is off under prefers-reduced-motion and with ?anim=off (see lib/anim-switch.ts). */
+:root {
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-slow: 400ms;
+  --duration-very-slow: 500ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --distance-medium: 12px;
+  --distance-base: 8px;
+  --blur-small: 2px;
+  --blur-medium: 3px;
+  --scale-medium: 0.97;
+}
+
+/* Waiting bar: no percentage, because the server does not report one. Still (and whole) when motion is off. */
+.cs-wait {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #ede9fe;
+}
+.cs-wait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #5b21b6;
+  opacity: 0.35;
+}
+
+/* Parts that will be left out: hatched, on the strip above the wave and over the wave itself. */
+.cs-hatch {
+  background-image: repeating-linear-gradient(135deg, rgb(153 27 27 / 0.28) 0 2px, transparent 2px 7px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-anim-off]) {
+    /* page enter: the blocks of a page rise in, heading first */
+    [data-anim="page"] > * {
+      animation: cs-rise var(--duration-very-slow) var(--ease-smooth-out) backwards;
+    }
+    [data-anim="page"] > *:nth-child(2) { animation-delay: var(--duration-micro); }
+    [data-anim="page"] > *:nth-child(n + 3) { animation-delay: calc(var(--duration-micro) * 2); }
+
+    /* lists: project cards, song rows */
+    [data-anim="stagger"] > * {
+      animation: cs-rise var(--duration-very-slow) var(--ease-smooth-out) backwards;
+    }
+    [data-anim="stagger"] > *:nth-child(2) { animation-delay: var(--duration-stagger); }
+    [data-anim="stagger"] > *:nth-child(3) { animation-delay: calc(var(--duration-stagger) * 2); }
+    [data-anim="stagger"] > *:nth-child(n + 4) { animation-delay: calc(var(--duration-stagger) * 3); }
+
+    /* the strip of parts draws in from the start of the song */
+    [data-anim="bars"] {
+      animation: cs-wipe var(--duration-slow) var(--ease-smooth-out) backwards;
+    }
+    [data-anim="bars"] > *,
+    [data-anim="choice-row"] {
+      transition: background-color var(--duration-fast) var(--ease-smooth-out),
+        border-color var(--duration-fast) var(--ease-smooth-out), opacity var(--duration-fast) var(--ease-smooth-out);
+    }
+
+    /* pressed: every button answers the tap */
+    [data-slot="button"],
+    [data-anim="press"] {
+      transition-duration: var(--duration-quick);
+    }
+    [data-anim="press"] {
+      transition-property: color, background-color, border-color, transform;
+    }
+    [data-slot="button"]:active:not(:disabled),
+    [data-anim="press"]:active:not(:disabled) {
+      transform: scale(var(--scale-medium));
+    }
+
+    /* a choice that was just made pops once */
+    [data-anim="press"][aria-pressed="true"] {
+      animation: cs-pop var(--duration-fast) var(--ease-bounce);
+    }
+
+    /* success mark on the finished cut */
+    [data-anim="pop"] {
+      animation: cs-pop var(--duration-very-slow) var(--ease-bounce) backwards;
+    }
+
+    /* the drop area leans in while a file is over it */
+    [data-anim="drop"] {
+      transition: transform var(--duration-fast) var(--ease-smooth-out), background-color var(--duration-fast) var(--ease-smooth-out),
+        border-color var(--duration-fast) var(--ease-smooth-out);
+    }
+    [data-anim="drop"][data-dragging="true"] {
+      transform: scale(1.01);
+    }
+
+    .cs-wait::after {
+      inset: 0 auto 0 0;
+      width: 40%;
+      opacity: 1;
+      animation: cs-slide 1.6s linear infinite;
+    }
+  }
+}
+
+@keyframes cs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--distance-medium));
+    filter: blur(var(--blur-medium));
+  }
+}
+@keyframes cs-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes cs-pop {
+  from {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+}
+@keyframes cs-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}

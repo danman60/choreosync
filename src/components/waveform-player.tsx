@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Play, Pause, SkipBack } from "lucide-react";
 import { formatDuration, nameSongSections } from "@/lib/types";
 import type { SongSection, SectionTag } from "@/lib/types";
+import { TAGS } from "@/components/section-tagger";
 
 /** What a page can do with the player: play a stretch of the song, and ask where the song is. */
 export interface PlayerControls {
@@ -128,14 +129,12 @@ export function WaveformPlayer({
     <div className="space-y-2">
       {/* Section overlay bar */}
       {ready && sections && sections.length > 0 && duration > 0 && (
-        <div className="relative h-7 rounded overflow-hidden bg-gray-100">
+        <div data-anim="bars" className="relative h-8 rounded overflow-hidden bg-gray-100">
           {nameSongSections(sections).map((sec, index) => {
             const left = (sec.start / duration) * 100;
             const width = ((sec.end - sec.start) / duration) * 100;
             const tag = sectionTags?.[sec.name];
-            const isTagged = tag && tag !== "SKIP";
-            const isSkipped = tag === "SKIP";
-            const bg = isSkipped ? "#fee2e2" : isTagged ? "#ddd6fe" : "#ede9fe";
+            const look = TAGS.find((t) => t.value === tag);
             return (
               <button
                 type="button"
@@ -145,16 +144,18 @@ export function WaveformPlayer({
                 data-section-name={sec.name}
                 data-section-tag={tag ?? ""}
                 className={`absolute top-0 h-full cursor-pointer flex items-center justify-center overflow-hidden text-[10px] border-r border-white ${
-                  isSkipped ? "text-[#991b1b] line-through font-semibold" : isTagged ? "text-[#111827] font-bold ring-1 ring-inset ring-violet-700" : "text-[#374151] font-medium"
+                  tag === "SKIP" ? "cs-hatch line-through font-semibold" : look ? "font-bold" : "font-medium"
                 }`}
                 style={{
                   left: `${left}%`,
                   width: `${width}%`,
-                  backgroundColor: bg,
+                  backgroundColor: look?.bg ?? "#f3f4f6",
+                  color: look?.fg ?? "#374151",
+                  boxShadow: look ? `inset 0 -3px 0 ${look.edge}` : undefined,
                 }}
                 title={`Part ${index + 1}, ${formatDuration(sec.start * 1000)} to ${formatDuration(sec.end * 1000)}`}
               >
-                {width > 2.5 && <span>{index + 1}</span>}
+                {width > 2.5 && <span className={width < 5 && !look ? "hidden sm:inline" : undefined}>{index + 1}</span>} {/* on a phone a long song has no room for every number: the chosen parts keep theirs */}
               </button>
             );
           })}
@@ -171,6 +172,15 @@ export function WaveformPlayer({
       {/* Waveform */}
       <div className="relative min-h-[100px]">
         <div ref={containerRef} className="w-full" />
+        {/* parts that will be left out are washed out on the wave itself */}
+        {ready && duration > 0 && sections && nameSongSections(sections).filter((sec) => sectionTags?.[sec.name] === "SKIP").map((sec) => (
+          <div
+            key={sec.name}
+            aria-hidden
+            className="cs-hatch pointer-events-none absolute inset-y-0 z-10 bg-white/70"
+            style={{ left: `${(sec.start / duration) * 100}%`, width: `${((sec.end - sec.start) / duration) * 100}%` }}
+          />
+        ))}
         {!ready && (
           <p role={failed ? "alert" : "status"} className="absolute inset-0 flex items-center justify-center px-3 text-center text-sm text-gray-600">
             {failed ? "Audio could not be loaded. Refresh to try again." : "Loading audio…"}
@@ -179,7 +189,7 @@ export function WaveformPlayer({
       </div>
 
       {/* Controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" className="h-11 w-11 sm:h-9 sm:w-9" onClick={restart} aria-label="Restart audio" disabled={!ready}>
           <SkipBack className="h-4 w-4" />
         </Button>
@@ -189,6 +199,20 @@ export function WaveformPlayer({
         <span className="text-sm text-gray-500 tabular-nums">
           {ready ? `${formatDuration(currentTime * 1000)} / ${formatDuration(duration * 1000)}` : "--:-- / --:--"}
         </span>
+        {ready && sections && sections.length > 0 && (
+          <ul aria-label="What the colours mean" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 sm:ml-auto">
+            {TAGS.map((t) => (
+              <li key={t.value} className="flex items-center gap-1">
+                <span aria-hidden className={`h-3 w-3 rounded-[3px] border ${t.value === "SKIP" ? "cs-hatch" : ""}`} style={{ backgroundColor: t.bg, borderColor: t.edge }} />
+                {t.label}
+              </li>
+            ))}
+            <li className="flex items-center gap-1">
+              <span aria-hidden className="h-3 w-3 rounded-[3px] border border-gray-400 bg-gray-100" />
+              Blank: ChoreoSync picks
+            </li>
+          </ul>
+        )}
       </div>
     </div>
   );

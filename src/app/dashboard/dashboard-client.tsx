@@ -24,6 +24,8 @@ import { Label } from "@/components/ui/label";
 import { Plus, Music, FolderOpen, LogOut, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Project } from "@/lib/types";
+import theme from "@/components/editor-theme.module.css";
+import { cn } from "@/lib/utils";
 
 interface Props {
   projects: Project[];
@@ -112,7 +114,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className={cn(theme.workspace, "min-h-screen bg-gray-50")}>
       <header className="border-b bg-white">
         <div className="mx-auto max-w-5xl flex items-center justify-between px-4 py-3">
           <Link href="/dashboard">
@@ -130,7 +132,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8">
+      <main data-anim="page" className="mx-auto max-w-5xl px-4 py-8">
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -180,7 +182,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div data-anim="stagger" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((project) => (
               <Card
                 key={project.id}

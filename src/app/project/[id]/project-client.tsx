@@ -226,7 +226,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-5 sm:py-8">
+      <main data-anim="page" className="mx-auto max-w-5xl px-4 py-5 sm:py-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
             <h1 className="text-balance break-words text-2xl font-bold text-gray-900">{project.name}</h1>
@@ -266,8 +266,9 @@ export function ProjectClient({ project, songs, userId }: Props) {
         </div>
 
         {uploadProgress && (
-          <div className="mb-4 rounded-lg bg-violet-50 border border-violet-200 px-4 py-2 text-sm text-violet-700">
+          <div role="status" className="mb-4 rounded-lg bg-violet-50 border border-violet-200 px-4 py-2 text-sm text-violet-700">
             {uploadProgress}
+            <div className="cs-wait mt-2" aria-hidden />
           </div>
         )}
 
@@ -290,7 +291,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
             </div>
           </DropZone>
         ) : (
-          <div className="space-y-3">
+          <div data-anim="stagger" className="space-y-3">
             {songs.map((song) => (
               <Card key={song.id} className="py-0 hover:shadow-sm transition-shadow">
                 <CardContent className="flex flex-wrap items-center gap-3 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-6">

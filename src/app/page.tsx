@@ -28,7 +28,7 @@ export default function LandingPage() {
       </header>
 
       <main>
-        <section className="mx-auto max-w-6xl px-5 pb-12 pt-10 text-center sm:px-8 sm:pt-14">
+        <section data-anim="page" className="mx-auto max-w-6xl px-5 pb-12 pt-10 text-center sm:px-8 sm:pt-14">
           <h1 className="mx-auto max-w-3xl text-[clamp(2rem,4.8vw,3.6rem)] font-bold leading-[1.08] tracking-tight text-balance text-[#111827]">
             Competition music cuts
           </h1>

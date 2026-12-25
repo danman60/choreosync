@@ -7,12 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SongSection, SectionTag } from "@/lib/types";
 import { durationInWords, formatDuration, nameSongSections } from "@/lib/types";
 
-const TAGS: { value: SectionTag; label: string; color: string; desc: string }[] = [
-  { value: "KEEP", label: "Keep if it fits", color: "bg-emerald-100 text-emerald-800 border-emerald-300", desc: "Picked first when there is room" },
-  { value: "SKIP", label: "Leave out", color: "bg-red-100 text-red-800 border-red-300", desc: "Never in the cut" },
-  { value: "MUST", label: "Always keep", color: "bg-violet-100 text-violet-800 border-violet-300", desc: "Always in the cut, whole" },
-  { value: "OPEN", label: "Start here", color: "bg-blue-100 text-blue-800 border-blue-300", desc: "The cut opens with this part" },
-  { value: "FINALE", label: "End here", color: "bg-amber-100 text-amber-800 border-amber-300", desc: "The cut finishes with this part" },
+/** One look per choice, shared by the buttons, the rows and the strip above the wave. */
+export const TAGS: { value: SectionTag; label: string; color: string; desc: string; row: string; bg: string; fg: string; edge: string }[] = [
+  { value: "KEEP", label: "Keep if it fits", color: "bg-emerald-100 text-emerald-800 border-emerald-300", desc: "Picked first when there is room", row: "border-l-emerald-300 bg-emerald-50", bg: "#d1fae5", fg: "#065f46", edge: "#059669" },
+  { value: "SKIP", label: "Leave out", color: "bg-red-100 text-red-800 border-red-300", desc: "Never in the cut", row: "border-l-red-300 bg-red-50", bg: "#fee2e2", fg: "#991b1b", edge: "#b91c1c" },
+  { value: "MUST", label: "Always keep", color: "bg-violet-100 text-violet-800 border-violet-300", desc: "Always in the cut, whole", row: "border-l-violet-500 bg-violet-50", bg: "#ddd6fe", fg: "#4c1d95", edge: "#5b21b6" },
+  { value: "OPEN", label: "Start here", color: "bg-blue-100 text-blue-800 border-blue-300", desc: "The cut opens with this part", row: "border-l-blue-300 bg-blue-50", bg: "#dbeafe", fg: "#1e40af", edge: "#1d4ed8" },
+  { value: "FINALE", label: "End here", color: "bg-amber-100 text-amber-800 border-amber-300", desc: "The cut finishes with this part", row: "border-l-amber-300 bg-amber-50", bg: "#fef3c7", fg: "#92400e", edge: "#b45309" },
 ];
 
 /** One sentence: what is chosen so far, against the length asked for. */
@@ -111,7 +112,8 @@ export function SectionTagger({
           return (
             <div
               key={sec.name}
-              className="flex flex-col items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 sm:flex-row sm:items-center sm:gap-3"
+              data-anim="choice-row"
+              className={`flex flex-col items-start gap-2 rounded-lg border border-l-4 border-gray-200 px-3 py-2 sm:flex-row sm:items-center sm:gap-3 ${TAGS.find((tag) => tag.value === currentTag)?.row ?? "border-l-gray-200 bg-gray-50"}`}
             >
               <div className="flex-1 min-w-0">
                 <button
@@ -121,7 +123,7 @@ export function SectionTagger({
                   className="flex min-h-10 flex-wrap items-center gap-2 rounded text-left hover:text-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 sm:min-h-8"
                 >
                   <Play className="h-4 w-4 text-violet-600" aria-hidden />
-                  <span className="text-sm font-medium text-gray-900">
+                  <span className={`text-sm font-medium ${currentTag === "SKIP" ? "text-gray-600 line-through" : "text-gray-900"}`}>
                     Part {index + 1} of {namedSections.length}
                   </span>
                   <span className="text-xs text-gray-600 tabular-nums">
@@ -146,6 +148,7 @@ export function SectionTagger({
                         ? tag.color
                         : "bg-white text-gray-600 border-gray-300 hover:border-gray-500"
                     }`}
+                    data-anim="press"
                     aria-pressed={currentTag === tag.value}
                     aria-label={`${tag.label}: part ${index + 1}`}
                     title={tag.desc}

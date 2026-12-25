@@ -47,9 +47,11 @@ export function DropZone({ onDrop, disabled, children }: Props) {
       onDragLeave={handleDrag}
       onDragOver={handleDrag}
       onDrop={handleDrop}
+      data-anim="drop"
+      data-dragging={dragging}
       className={`relative rounded-xl border-2 border-dashed transition-colors ${
         dragging
-          ? "border-violet-400 bg-violet-50"
+          ? "border-violet-500 bg-violet-50 ring-4 ring-violet-100"
           : "border-gray-200 hover:border-gray-300"
       } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
     >

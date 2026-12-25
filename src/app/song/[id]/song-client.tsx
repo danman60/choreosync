@@ -21,6 +21,7 @@ import {
   Download,
   RefreshCw,
   Loader2,
+  CheckCircle2,
 } from "lucide-react";
 import Link from "next/link";
 import { WaveformPlayer } from "@/components/waveform-player";
@@ -36,6 +37,25 @@ interface Props {
   song: Song;
   audioUrl: string | null;
   cutAudioUrl: string | null;
+}
+
+/** How long the work has taken so far. A clock, not a percentage: the server does not report how far it is. */
+function Working({ since }: { since?: string }) {
+  const [start] = useState(() => {
+    const [now, saved] = [Date.now(), since ? Date.parse(since) : NaN];
+    return now - saved >= 0 && now - saved < 10 * 60_000 ? saved : now; // a page opened mid-job counts from when the job began
+  });
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <>
+      <div className="cs-wait mx-auto mt-4 max-w-xs" aria-hidden />
+      <p className="mt-2 text-xs tabular-nums text-gray-600">{formatDuration(Math.max(0, now - start))} so far</p>
+    </>
+  );
 }
 
 const LENGTH_HINT = "Enter a duration from 0:01 to 10:59.";
@@ -251,11 +271,11 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:space-y-6 sm:py-8">
+      <main data-anim="page" className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:space-y-6 sm:py-8">
         {/* Song header */}
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div className="min-w-0 flex-1">
-            <h1 className="text-balance break-words text-2xl font-bold text-gray-900">
+            <h1 className="text-balance break-words text-xl font-bold text-gray-900 sm:text-2xl">
               {song.original_filename}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-3 tabular-nums">
@@ -371,7 +391,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
         {isAnalyzing && (
           <Card>
-            <CardContent className="py-8 text-center">
+            <CardContent role="status" className="py-8 text-center">
               <Loader2 className="h-8 w-8 animate-spin text-violet-600 mx-auto mb-3" />
               <p className="text-sm text-gray-600">
                 Listening to the song to find its parts and its beat…
@@ -379,6 +399,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
               <p className="text-xs text-gray-600 mt-1">
                 This usually takes less than a minute.
               </p>
+              <Working since={analyzing ? undefined : song.updated_at} />
             </CardContent>
           </Card>
         )}
@@ -412,6 +433,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             <Button
               onClick={handleGenerate}
               disabled={isGenerating}
+              variant={isCutReady && !cutIsOld ? "outline" : "default"}
               size="lg"
               className="min-h-11 flex-1 sm:flex-none"
             >
@@ -427,7 +449,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
             {isCutReady && (
               <Button
-                variant="outline"
+                variant={cutIsOld || isGenerating ? "outline" : "default"}
                 size="lg"
                 onClick={handleDownload}
                 disabled={downloading}
@@ -442,7 +464,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
         {isGenerating && (
           <Card>
-            <CardContent className="py-8 text-center">
+            <CardContent role="status" className="py-8 text-center">
               <Loader2 className="h-8 w-8 animate-spin text-violet-600 mx-auto mb-3" />
               <p className="text-sm text-gray-600">
                 Making your cut: joining the parts smoothly and evening out the volume…
@@ -450,6 +472,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
               <p className="text-xs text-gray-600 mt-1">
                 This usually takes less than a minute.
               </p>
+              <Working since={generating ? undefined : song.updated_at} />
             </CardContent>
           </Card>
         )}
@@ -459,7 +482,8 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
           <Card className="border-violet-200 bg-violet-50">
             <CardHeader className="pb-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-base">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  {!cutIsOld && <CheckCircle2 key={song.cut_storage_path} data-anim="pop" className="h-5 w-5 text-green-600" aria-hidden />}
                   Competition Cut
                 </CardTitle>
                 <div className="flex flex-wrap items-center gap-2 tabular-nums">
@@ -502,7 +526,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <span className="text-xs text-gray-500">Parts used:</span>
                   {song.cut_metadata.sections_used.map((s, i) => (
-                    <Badge key={i} variant="secondary" className="text-xs">
+                    <Badge key={i} variant="outline" className="border-violet-200 bg-white text-xs text-gray-700">
                       {partName(s)}
                     </Badge>
                   ))}
