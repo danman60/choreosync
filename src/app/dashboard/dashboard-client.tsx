@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ interface Props {
 }
 
 export function DashboardClient({ projects, songCounts, userEmail }: Props) {
+  // The date's style and day depend on the visitor's browser, so the server leaves it blank.
+  const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [newProjectName, setNewProjectName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -198,8 +200,8 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
                       {songCounts[project.id] || 0} song
                       {(songCounts[project.id] || 0) !== 1 ? "s" : ""}
                     </div>
-                    <p className="text-xs text-gray-400 mt-1">
-                      {new Date(project.created_at).toLocaleDateString()}
+                    <p className="text-xs text-gray-400 mt-1 min-h-4">
+                      {inBrowser && new Date(project.created_at).toLocaleDateString()}
                     </p>
                   </CardContent>
                 </Link>
