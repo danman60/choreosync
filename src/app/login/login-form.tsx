@@ -15,10 +15,12 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [error, setError] = useState<string | null>(
+    searchParams.get("error") ? "That email link did not work. It may be old, already used, or opened in another browser. Ask for a new one below." : null
+  );
   const requested = searchParams.get("redirect") || "/dashboard";
   const redirect = /^\/(?![/\\])\S*$/.test(requested) ? requested : "/dashboard";
 
@@ -35,7 +37,8 @@ export function LoginForm() {
       email: email.trim(),
       options: { emailRedirectTo: callback.toString(), shouldCreateUser: false }, // signing in never makes an account
     });
-    if (error) setError("We could not send a link to this address. If you are new here, sign up first.");
+    if (error?.status === 429) setError("Too many links were asked for. Wait a minute, then try again.");
+    else if (error) setError(error.status ? "We could not send a link to this address. If you are new here, sign up first." : NO_CONNECTION);
     else setMessage("Open the sign-in link from your email in this browser.");
     setLoading(false);
   }
@@ -57,7 +60,7 @@ export function LoginForm() {
       if (error) {
         setError(error.status ? error.message : NO_CONNECTION); // no status: the request never arrived
       } else {
-        setMessage("Check your email for a confirmation link.");
+        setMessage("Check your email for a confirmation link. If you already have a login with us, no email comes: sign in instead."); // the service does not say which
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({

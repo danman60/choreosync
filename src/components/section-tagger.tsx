@@ -88,7 +88,7 @@ export function SectionTagger({
         </div>
         {expandedHelp && (
           <div className="text-sm text-gray-600 space-y-1 mt-2 p-3 bg-gray-50 rounded-lg">
-            <p>A part is two counts of eight. Press a part to hear it. Say what you want for any part, leave the rest blank, and ChoreoSync picks for you. It may use only one count of eight of a part you left blank.</p>
+            <p>A part is two counts of eight. Press a part to hear it. Say what you want for any part, leave the rest blank, and ChoreoSync picks for you. It may use only one count of eight of a part you left blank. To reach the exact length, the music may be played a little faster or slower. The cut says by how much.</p>
             <ul className="list-disc list-inside space-y-0.5">
               <li><strong>Always keep</strong>: this part is always in the cut, whole</li>
               <li><strong>Keep if it fits</strong>: picked first when there is room</li>

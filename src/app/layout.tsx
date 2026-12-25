@@ -16,9 +16,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ChoreoSync — AI Music Editor for Dance Competition",
+  title: "ChoreoSync — Music Editor for Dance Competition",
   description:
-    "Upload your songs, get back competition-ready cuts. AI-powered music editing with beat-aligned transitions and automatic duration targeting.",
+    "Upload your songs, get back competition-ready cuts. Music editing with beat-aligned transitions and automatic duration targeting.",
 };
 
 export default function RootLayout({
