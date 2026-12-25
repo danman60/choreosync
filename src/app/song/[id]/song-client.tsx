@@ -31,7 +31,7 @@ import { TempoPanel } from "@/components/tempo-panel";
 import theme from "@/components/editor-theme.module.css";
 import { cn, problemText } from "@/lib/utils";
 import type { Song, RoutineType, SectionTag } from "@/lib/types";
-import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld, nameSongSections } from "@/lib/types";
+import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld, nameSongSections, withoutStuckJob } from "@/lib/types";
 
 interface Props {
   song: Song;
@@ -87,26 +87,41 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   function save(change: Partial<Song>) {
     saving.current = saving.current
       .then(async () => {
-        const { error: saveError } = await supabase.from("cs_songs").update(change).eq("id", song.id);
-        return !saveError;
+        // Saving to a song that is gone is no error, it just gives no row back.
+        const { data } = await supabase.from("cs_songs").update(change).eq("id", song.id).select("id");
+        if (!data?.length) return false;
+        router.refresh(); // or the browser's Back button brings back this page as it was before the change
+        return true;
       })
       .catch(() => false);
     return saving.current;
   }
 
   const reload = useCallback(async () => {
-    await saving.current;
-    const { data } = await supabase.from("cs_songs").select("*").eq("id", song.id).single<Song>();
-    if (!data) return;
+    let last, saved, row;
+    do {
+      last = saving.current;
+      saved = await last;
+      ({ data: row } = await supabase.from("cs_songs").select("*").eq("id", song.id).single<Song>());
+    } while (saving.current !== last); // something was changed while reading, so read again
+    if (!row) return;
+    const data = withoutStuckJob(row);
     setSong(data);
+    if (saved) setSectionTags(data.section_tags ?? {}); // new parts start without choices
     if (data.analysis_status !== "analyzing" && data.cut_status !== "generating") router.refresh();
+    return data;
   }, [supabase, song.id, router]);
 
   // This page can be opened while the server is still working on the song: keep looking for the result.
   const working = song.analysis_status === "analyzing" || song.cut_status === "generating";
   useEffect(() => {
     if (!working) return;
-    const timer = setInterval(reload, 3000);
+    const timer = setInterval(async () => {
+      const now = await reload();
+      const states = [now?.analysis_status, now?.cut_status];
+      // the work ended well, so "the connection dropped" or "already working" is over
+      if (now && !states.some((state) => state === "analyzing" || state === "generating" || state === "failed")) setError(null);
+    }, 3000);
     return () => clearInterval(timer);
   }, [working, reload]);
 
@@ -127,6 +142,9 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
       await reload();
     } catch (err) {
       setError(problemText(err));
+      // A lost answer does not stop the server: keep looking, also once the connection is back.
+      if (err instanceof TypeError) setSong((s) => ({ ...s, analysis_status: "analyzing" }));
+      else await reload();
     } finally {
       setAnalyzing(false);
     }
@@ -153,6 +171,8 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
       await reload();
     } catch (err) {
       setError(problemText(err));
+      if (err instanceof TypeError) setSong((s) => ({ ...s, cut_status: "generating" }));
+      else await reload();
     } finally {
       setGenerating(false);
     }
@@ -281,7 +301,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             <div className="mt-1 flex flex-wrap items-center gap-3 tabular-nums">
               {song.bpm && (
                 <span className="text-sm text-gray-500">
-                  {Math.round(song.bpm)} BPM
+                  {song.bpm} BPM
                 </span>
               )}
               {song.original_duration_ms && (
@@ -432,7 +452,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
           <div className="flex flex-wrap gap-3">
             <Button
               onClick={handleGenerate}
-              disabled={isGenerating}
+              disabled={isGenerating || isAnalyzing}
               variant={isCutReady && !cutIsOld ? "outline" : "default"}
               size="lg"
               className="min-h-11 flex-1 sm:flex-none"

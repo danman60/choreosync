@@ -80,7 +80,8 @@ export async function runSongJob(request: Request, job: "analyze" | "generate") 
     }
     // What was made earlier stays usable when making it again fails.
     const earlier = job === "generate" ? song.cut_storage_path : song.analysis;
-    await songs().update({ [column]: earlier ? "ready" : "failed" }).eq("id", songId);
+    const { count: left } = await songs().update({ [column]: earlier ? "ready" : "failed" }, { count: "exact" }).eq("id", songId);
+    if (left === 0) return NextResponse.json({ error: "This song was deleted." }, { status: 404 });
     if (error instanceof SongError) return NextResponse.json({ error: error.message }, { status: 422 });
     console.error(`${job} failed for song ${songId}:`, error);
     return NextResponse.json({ error: "Something went wrong on our side. Try again." }, { status: 500 });

@@ -12,7 +12,7 @@ interface Props {
   hasChoices: boolean;
   busy: boolean;
   /** Starts the song and says where it is, so taps can be placed in the music. */
-  player: () => { play: () => void; time: () => number } | null;
+  player: () => { play: (from?: number) => void; time: () => number } | null;
   onChange: (beat: { tempo: number; one?: number }) => void;
 }
 
@@ -100,7 +100,7 @@ export function TempoPanel({ bpm, wanders, hasChoices, busy, player, onChange }:
               className="min-h-11"
               disabled={busy}
               onClick={() => {
-                player()?.play();
+                player()?.play(player()?.time()); // from here on: a part that was playing would stop at its own end
                 setTaps([]);
               }}
             >
