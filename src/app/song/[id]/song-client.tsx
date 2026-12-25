@@ -181,7 +181,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
   async function handleDownload() {
     setDownloading(true);
-    setError(null);
+    if (error !== NOT_SAVED) setError(null);
     try {
       await saveCut(song.id);
     } catch (err) {
