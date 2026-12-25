@@ -155,7 +155,7 @@ export function WaveformPlayer({
                 }}
                 title={`Part ${index + 1}, ${formatDuration(sec.start * 1000)} to ${formatDuration(sec.end * 1000)}`}
               >
-                {width > 2.5 && <span className={width < 5 && !look ? "hidden sm:inline" : undefined}>{index + 1}</span>} {/* on a phone a long song has no room for every number: the chosen parts keep theirs */}
+                {width > 2.5 && <span className={width < 5 ? "hidden sm:inline" : undefined}>{index + 1}</span>} {/* on a phone a long song has no room for the numbers: the colours show the choices, the rows below carry the numbers */}
               </button>
             );
           })}
