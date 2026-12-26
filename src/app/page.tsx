@@ -19,7 +19,7 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[#ffffff] text-[#111827]">
       <header className="border-b border-[#e5e7eb]">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8" aria-label="Main navigation">
+        <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3 sm:px-8" aria-label="Main navigation">
           <Link href="/" className="text-xl font-bold tracking-tight text-[#111827] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5b21b6]">
             Choreo<span className="text-[#5b21b6]">Sync</span>
           </Link>
@@ -43,7 +43,7 @@ export default function LandingPage() {
               <source media="(max-width: 640px)" srcSet="/demo-cut-mobile.png" />
               <Image src="/demo-cut-desktop.png" width={1440} height={900} priority alt="Actual ChoreoSync editor showing chosen parts, the finished cut and its download buttons" className="h-auto w-full" />
             </picture>
-            <figcaption className="border-t border-[#e5e7eb] bg-[#ffffff] px-4 py-3 text-sm text-[#4b5563]">The ChoreoSync editor with a cut of <a className="underline" href="https://commons.wikimedia.org/wiki/File:Josh_Woodward_-_21_-_Airplane_Mode.ogg">&ldquo;Airplane Mode&rdquo; by Josh Woodward</a> (<a className="underline" href="https://creativecommons.org/licenses/by/3.0/us/">CC BY 3.0 US</a>).</figcaption>
+            <figcaption className="border-t border-[#e5e7eb] bg-[#ffffff] px-4 py-3 text-sm text-[#4b5563]">The ChoreoSync editor with a cut of <a className="inline-flex min-h-11 items-center underline" href="https://commons.wikimedia.org/wiki/File:Josh_Woodward_-_21_-_Airplane_Mode.ogg">&ldquo;Airplane Mode&rdquo; by Josh Woodward</a> (<a className="inline-flex min-h-11 items-center underline" href="https://creativecommons.org/licenses/by/3.0/us/">CC BY 3.0 US</a>).</figcaption>
           </figure>
         </section>
 

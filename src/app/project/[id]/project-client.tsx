@@ -305,7 +305,7 @@ export function ProjectClient({ project, songs, userId }: Props) {
 
         {songs.length === 0 ? (
           <DropZone onDrop={(files) => handleUpload(files)} disabled={uploading}>
-            <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
               <Music className="h-12 w-12 text-gray-300 mb-4" />
               <h3 className="text-lg font-medium text-gray-900 mb-1">
                 No songs yet
@@ -320,14 +320,14 @@ export function ProjectClient({ project, songs, userId }: Props) {
             {songs.map((song) => (
               <Card key={song.id} className="py-0 hover:shadow-sm transition-shadow">
                 <CardContent className="flex flex-wrap items-center gap-3 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-6">
-                  <Link href={`/song/${song.id}`} aria-hidden="true" tabIndex={-1} className="shrink-0">
+                  <Link href={`/song/${song.id}`} aria-hidden="true" tabIndex={-1} className="-m-1.5 grid size-11 shrink-0 place-items-center rounded-md">
                     <Disc3 className="h-8 w-8 text-violet-500 hover:text-violet-700 transition-colors" />
                   </Link>
 
                   <div className="flex-1 basis-[calc(100%-3rem)] min-w-0 sm:basis-auto">
                     <Link
                       href={`/song/${song.id}`}
-                      className="text-sm font-medium text-gray-900 hover:text-violet-600 break-words block"
+                      className="text-sm font-medium text-gray-900 hover:text-violet-600 wrap-anywhere flex min-h-11 items-center rounded"
                     >
                       {song.original_filename}
                     </Link>

@@ -80,7 +80,7 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-md border-[#e5e7eb] bg-[#ffffff] text-[#111827]">
       <CardHeader className="text-center">
-        <Link href="/" className="inline-block mb-2">
+        <Link href="/" className="inline-block justify-center mb-2">
           <span className="text-2xl font-bold text-[#111827]">
             Choreo<span className="text-[#5b21b6]">Sync</span>
           </span>
@@ -122,10 +122,10 @@ export function LoginForm() {
             />
           </div>
           {error && (
-            <p className="text-sm text-[#991b1b]">{error}</p>
+            <p role="alert" className="text-sm text-[#991b1b]">{error}</p>
           )}
           {message && (
-            <p className="text-sm text-[#166534]">{message}</p>
+            <p role="status" className="text-sm text-[#166534]">{message}</p>
           )}
           <Button type="submit" className="w-full bg-[#5b21b6] text-[#ffffff] hover:bg-[#4c1d95]" disabled={loading}>
             {loading ? "..." : isSignUp ? "Sign Up" : "Sign In"}

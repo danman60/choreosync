@@ -124,3 +124,27 @@
     @apply bg-background text-foreground;
   }
 }
+/* Keep a consistent hit area in the workspace and in portalled menus and dialogs. */
+:where(button, [data-slot="button"], [data-slot="input"], [role="option"], [role="menuitem"]) {
+  min-height: 44px;
+}
+
+:where(button:not([data-section-name]), [data-slot="button"]) {
+  min-width: 44px;
+}
+
+header a, [data-slot="card-header"] > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+:where(button, a, input, [role="menuitem"], [role="option"]):focus-visible {
+  outline: 2px solid #6d28d9;
+  outline-offset: 2px;
+}
+
+/* The section strip clips anything painted beyond a part's time span. */
+[data-section-name]:focus-visible, [role="menuitem"]:focus-visible, [role="option"]:focus-visible {
+  outline-offset: -2px;
+}

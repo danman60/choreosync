@@ -141,7 +141,7 @@ export function WaveformPlayer({
     <div className="space-y-2">
       {/* Section overlay bar */}
       {ready && sections && sections.length > 0 && duration > 0 && (
-        <div data-anim="bars" className="relative h-8 rounded overflow-hidden bg-gray-100">
+        <div data-anim="bars" className="relative h-11 rounded overflow-hidden bg-gray-100">
           {nameSongSections(sections).map((sec, index) => {
             const left = (sec.start / duration) * 100;
             const width = ((sec.end - sec.start) / duration) * 100;

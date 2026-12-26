@@ -80,7 +80,7 @@ export function SectionTagger({
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base">Choose the parts of the song</CardTitle>
+          <CardTitle className="text-base leading-snug text-balance">Choose the parts of the song</CardTitle>
           <button
             className="min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 text-sm font-medium text-violet-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 sm:min-h-8"
             aria-expanded={expandedHelp}
@@ -107,7 +107,7 @@ export function SectionTagger({
           </p>
         )}
       </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="space-y-2 lg:space-y-1.5">
         {namedSections.map((sec, index) => {
           const save = saves[sec.name];
           const currentTag = sectionTags[sec.name] || null;
@@ -117,7 +117,7 @@ export function SectionTagger({
             <div
               key={sec.name}
               data-anim="choice-row"
-              className={`flex flex-col items-start gap-2 rounded-lg border border-l-4 border-gray-200 px-3 py-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 ${TAGS.find((tag) => tag.value === currentTag)?.row ?? "border-l-gray-200 bg-gray-50"}`}
+              className={`flex flex-col items-start gap-2 rounded-lg border border-l-4 border-gray-200 px-3 py-2 lg:py-1 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 ${TAGS.find((tag) => tag.value === currentTag)?.row ?? "border-l-gray-200 bg-gray-50"}`}
             >
               <div className="flex-1 min-w-0">
                 <button

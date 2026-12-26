@@ -135,3 +135,16 @@
     transform: translateX(250%);
   }
 }
+
+/* Include built-in dialog transitions, loading placeholders and cut spinners. */
+html[data-anim-off] *, html[data-anim-off] *::before, html[data-anim-off] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
