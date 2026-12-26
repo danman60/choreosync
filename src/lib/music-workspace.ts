@@ -18,8 +18,34 @@ export function validLength(minutes: number, seconds: number) {
     minutes >= 0 && minutes <= 10 && seconds >= 0 && seconds <= 59 && minutes + seconds > 0;
 }
 
-export function editSong(db: SupabaseClient, id: string,
-  changes: Partial<Pick<Song, "routine_type" | "target_duration_ms" | "section_tags">>, updatedAt?: string) {
+export const SONG_CHANGED = "This song changed elsewhere. Check the saved settings and try again.";
+
+type SongEdit = Partial<Pick<Song, "routine_type" | "target_duration_ms" | "section_tags">>;
+
+// The editor sends a complete map for display. Only the differences are this gesture.
+// A stale clear must leave choices the person never saw alone.
+export function mergeSongEdit(shown: Song, latest: Song, edit: SongEdit): SongEdit | null {
+  if (!edit.section_tags) {
+    // Routine and length are one setting. Never put a custom time onto a newer preset.
+    return shown.routine_type === latest.routine_type && shown.target_duration_ms === latest.target_duration_ms
+      ? edit : null;
+  }
+  if (latest.analysis_status !== "ready" ||
+      JSON.stringify(shown.analysis?.sections) !== JSON.stringify(latest.analysis?.sections)) return null;
+
+  const before = shown.section_tags ?? {};
+  const tags = { ...latest.section_tags };
+  for (const name of new Set([...Object.keys(before), ...Object.keys(edit.section_tags)])) {
+    const next = edit.section_tags[name];
+    if (before[name] === next || tags[name] === next) continue;
+    if (tags[name] !== before[name]) return null; // the same part changed elsewhere
+    if (next) tags[name] = next;
+    else delete tags[name];
+  }
+  return { section_tags: tags };
+}
+
+export function editSong(db: SupabaseClient, id: string, changes: SongEdit, updatedAt?: string) {
   const query = db.from("cs_songs").update(changes).eq("id", id);
   return updatedAt ? query.eq("updated_at", updatedAt) : query;
 }

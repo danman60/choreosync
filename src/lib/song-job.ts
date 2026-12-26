@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { analyzeTrack, buildCut, SongError } from "@/lib/audio";
+import { SONG_CHANGED } from "@/lib/music-workspace";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_TEMPO, MIN_TEMPO, withoutStuckJob } from "@/lib/types";
 import type { Song } from "@/lib/types";
@@ -37,12 +38,18 @@ export async function runSongJob(request: Request, job: "analyze" | "generate") 
   const [column, busy] = job === "analyze" ? (["analysis_status", "analyzing"] as const) : (["cut_status", "generating"] as const);
   const alreadyWorking = () => NextResponse.json({ error: "Already working on this song. Give it a minute." }, { status: 409 });
   if (withoutStuckJob(song)[column] === busy) return alreadyWorking();
-  const { count, error: claimError } = await songs().update({ [column]: busy }, { count: "exact" }).eq("id", songId).eq(column, song[column]);
+  const claim = songs().update({ [column]: busy }, { count: "exact" }).eq("id", songId).eq(column, song[column]);
+  // Finding parts clears the choices. Only clear the version the editor confirmed.
+  if (job === "analyze" && typeof body.updatedAt === "string") {
+    if (body.updatedAt !== song.updated_at) return NextResponse.json({ error: SONG_CHANGED }, { status: 409 });
+    claim.eq("updated_at", song.updated_at);
+  }
+  const { count, error: claimError } = await claim;
   if (claimError) {
     console.error(`${job} could not start for song ${songId}:`, claimError);
     return NextResponse.json({ error: "Something went wrong on our side. Try again." }, { status: 500 });
   }
-  if (!count) return alreadyWorking();
+  if (!count) return job === "analyze" ? NextResponse.json({ error: SONG_CHANGED }, { status: 409 }) : alreadyWorking();
 
   const files = supabase.storage.from("choreosync");
   const folder = await mkdtemp(path.join(tmpdir(), "song-"));

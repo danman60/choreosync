@@ -1,6 +1,6 @@
 "use client";
 
-import { editSong, recitalDetails, routine, validLength } from "@/lib/music-workspace";
+import { editSong, mergeSongEdit, recitalDetails, routine, SONG_CHANGED, validLength } from "@/lib/music-workspace";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -65,9 +65,8 @@ const NOT_SAVED = "Your last change could not be saved. Check your connection an
 
 export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) {
   const [song, setSong] = useState(initialSong);
-  const [sectionTags, setSectionTags] = useState<Record<string, SectionTag>>(
-    initialSong.section_tags || {}
-  );
+  const sectionTags = song.section_tags ?? {};
+  const persisted = useRef(initialSong);
   const [analyzing, setAnalyzing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -77,42 +76,93 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
 
   const sections = song.analysis?.sections || [];
   const fullSong = useRef<PlayerControls>(null);
-  const cutIsOld = isCutOld({ ...song, section_tags: sectionTags });
+  const cutIsOld = isCutOld(song);
   // "part4" in the saved cut is shown as "Part 4", the name the choices list uses.
   const partName = (name: string) => {
     const index = nameSongSections(sections).findIndex((section) => section.name === name);
     return `${index < 0 ? name : `Part ${index + 1}`}${song.cut_metadata?.sections_halved?.includes(name) ? " (one count of eight)" : ""}`;
   };
 
-  // Changes are saved one after the other, so an earlier one that is slow can never land on top of a later one.
+  const [customMinutes, setCustomMinutes] = useState(
+    song.routine_type === "custom" && song.target_duration_ms
+      ? Math.floor(song.target_duration_ms / 60000)
+      : 2
+  );
+  const [customSeconds, setCustomSeconds] = useState(
+    song.routine_type === "custom" && song.target_duration_ms
+      ? Math.round((song.target_duration_ms % 60000) / 1000)
+      : 30
+  );
+
+  const showSaved = useCallback((row: Song) => {
+    setSong(row);
+    if (row.routine_type === "custom" && row.target_duration_ms) {
+      setCustomMinutes(Math.floor(row.target_duration_ms / 60000));
+      setCustomSeconds(Math.round((row.target_duration_ms % 60000) / 1000));
+    }
+  }, []);
+
+  // Queue this tab's gestures. A different tab or API writer can still win between
+  // the read and update, so retry the same gesture against the new version.
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
-  function save(change: Partial<Song>) {
-    saving.current = saving.current
-      .then(async () => {
-        // Saving to a song that is gone is no error, it just gives no row back.
-        const { data } = await editSong(supabase, song.id, change).select("id");
-        if (!data?.length) return false;
-        router.refresh(); // or the browser's Back button brings back this page as it was before the change
-        return true;
-      })
-      .catch(() => false);
-    return saving.current;
+  async function change(edit: Parameters<typeof editSong>[2]) {
+    setError(null);
+    setSong((s) => ({ ...s, ...edit }));
+    const job = saving.current.then(async () => {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const latest = persisted.current;
+        const patch = mergeSongEdit(song, latest, edit);
+        if (!patch) break;
+        // An empty result is an ordinary version mismatch, not a failed request.
+        const { data, error } = await editSong(supabase, song.id, patch, latest.updated_at)
+          .select("*").overrideTypes<Song[], { merge: false }>();
+        if (error) throw error;
+        if (data.length) {
+          persisted.current = withoutStuckJob(data[0]);
+          return true;
+        }
+        const { data: fresh } = await supabase.from("cs_songs").select("*").eq("id", song.id).single<Song>();
+        if (!fresh) throw new Error(NOT_SAVED);
+        persisted.current = withoutStuckJob(fresh);
+      }
+      setError(SONG_CHANGED);
+      return false;
+    }).catch(() => {
+      setError(NOT_SAVED);
+      return false;
+    });
+    saving.current = job;
+    const saved = await job;
+    if (saving.current !== job) return; // leave newer optimistic edits visible
+
+    const row = persisted.current;
+    if (!saved) {
+      showSaved(row);
+      saving.current = Promise.resolve(true); // the failed edit is no longer on screen
+      return;
+    }
+    if (edit.section_tags && (song.target_duration_ms !== row.target_duration_ms || song.routine_type !== row.routine_type)) {
+      showSaved(row);
+    } else {
+      setSong(row); // keep any custom time still being typed
+    }
+    router.refresh();
   }
 
   const reload = useCallback(async () => {
-    let last, saved, row;
+    let last, row;
     do {
       last = saving.current;
-      saved = await last;
+      await last;
       ({ data: row } = await supabase.from("cs_songs").select("*").eq("id", song.id).single<Song>());
     } while (saving.current !== last); // something was changed while reading, so read again
     if (!row) return;
     const data = withoutStuckJob(row);
-    setSong(data);
-    if (saved) setSectionTags(data.section_tags ?? {}); // new parts start without choices
+    persisted.current = data;
+    showSaved(data);
     if (data.analysis_status !== "analyzing" && data.cut_status !== "generating") router.refresh();
     return data;
-  }, [supabase, song.id, router]);
+  }, [supabase, song.id, router, showSaved]);
 
   // This page can be opened while the server is still working on the song: keep looking for the result.
   const working = song.analysis_status === "analyzing" || song.cut_status === "generating";
@@ -131,16 +181,20 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     setAnalyzing(true);
     setError(null);
     try {
-      await saving.current; // the server clears the choices, a late save must not bring them back
+      if (!(await saving.current)) throw new Error(NOT_SAVED);
+      // A queued save may have merged choices that were not in the confirmation.
+      const saved = persisted.current.section_tags ?? {};
+      if (Object.keys(saved).some((name) => saved[name] !== sectionTags[name])) {
+        throw new Error(SONG_CHANGED);
+      }
       const resp = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ songId: song.id, ...beat }),
+        body: JSON.stringify({ songId: song.id, ...beat, updatedAt: persisted.current.updated_at }),
       });
       const data = await resp.json().catch(() => ({ error: "The server took too long to answer. Try again." }));
       if (!resp.ok) throw new Error(data.error);
 
-      setSectionTags({});
       await reload();
     } catch (err) {
       setError(problemText(err));
@@ -158,9 +212,8 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     setGenerating(true);
     setError(null);
     try {
-      // The cut is made from what this page shows, whatever was saved before.
-      const shown = { section_tags: sectionTags, routine_type: song.routine_type, target_duration_ms: isCustom ? customMs : song.target_duration_ms };
-      if (!(await save(shown))) throw new Error(NOT_SAVED);
+      // The server reads the saved song. Never replay an older tab's settings here.
+      if (!(await saving.current)) throw new Error(NOT_SAVED);
 
       const resp = await fetch("/api/generate", {
         method: "POST",
@@ -204,26 +257,8 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  const [customMinutes, setCustomMinutes] = useState(
-    song.routine_type === "custom" && song.target_duration_ms
-      ? Math.floor(song.target_duration_ms / 60000)
-      : 2
-  );
-  const [customSeconds, setCustomSeconds] = useState(
-    song.routine_type === "custom" && song.target_duration_ms
-      ? Math.round((song.target_duration_ms % 60000) / 1000)
-      : 30
-  );
-
   const customMs = (customMinutes * 60 + customSeconds) * 1000;
   const customFits = validLength(customMinutes, customSeconds);
-
-  /** Shows a change at once and saves it. A message about how it was before goes away. */
-  async function change(changed: Partial<Song>) {
-    setError(null);
-    setSong((s) => ({ ...s, ...changed }));
-    if (!(await save(changed))) setError(NOT_SAVED);
-  }
 
   function updateRoutineType(routineType: RoutineType) {
     change(routine(routineType, customFits ? customMs : song.target_duration_ms));
@@ -235,11 +270,6 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     else if (error === LENGTH_HINT) setError(null);
   }
 
-  function changeTags(tags: Record<string, SectionTag>) {
-    setSectionTags(tags);
-    change({ section_tags: tags });
-  }
-
   function handleTagChange(sectionName: string, tag: SectionTag | null) {
     const next = { ...sectionTags };
     if (tag === null) {
@@ -247,7 +277,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     } else {
       next[sectionName] = tag;
     }
-    changeTags(next);
+    change({ section_tags: next });
   }
 
   const isAnalyzed = song.analysis_status === "ready";
@@ -423,7 +453,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             sectionTags={sectionTags}
             targetDurationMs={song.target_duration_ms}
             onTagChange={handleTagChange}
-            onClear={() => changeTags({})}
+            onClear={() => change({ section_tags: {} })}
             onPlay={(section) => fullSong.current?.play(section.start, section.end)}
           />
         )}
