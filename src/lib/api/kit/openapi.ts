@@ -10,7 +10,7 @@ export function inputSchema(op: AnyOperation): Schema {
   if (!s) known.set(op, (s = z.toJSONSchema(op.input.strict(), { io: 'input' }) as Schema));
   return s;
 }
-export const pathFields = (op: AnyOperation) => [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+export const pathFields = (op: AnyOperation) => [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
 
 const bare = ({ $schema, ...rest }: Schema) => { void $schema; return rest; };
 
@@ -22,6 +22,7 @@ export function openApi(c: ApiConfig, origin: string) {
     const inPath = pathFields(op);
     const rest = Object.keys(properties).filter((f) => !inPath.includes(f));
     const param = (where: 'path' | 'query') => (name: string) => {
+      if (!properties[name]) throw new Error(`${op.name}: ${name} stands in the path but not in input`);
       const { description, ...schema } = properties[name];
       return { name, in: where, required: where === 'path' || required.includes(name), description, schema };
     };

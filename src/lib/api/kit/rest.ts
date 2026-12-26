@@ -11,7 +11,7 @@ function find(c: ApiConfig, method: string, segments: string[]) {
     const values: Record<string, string> = {};
     const fits = parts.every((part, i) => {
       const field = /^\{(\w+)\}$/.exec(part)?.[1];
-      if (field) values[field] = segments[i];
+      if (field) values[field] = segments[i]!;
       return field ? true : part === segments[i];
     });
     return fits ? [{ op, values }] : [];
@@ -30,11 +30,11 @@ function fromQuery(op: AnyOperation, query: URLSearchParams): Record<string, unk
   return Object.fromEntries([...new Set(query.keys())].map((name) => {
     const all = query.getAll(name), field = properties[name];
     if (field?.type === 'array') {
-      const items = all.length === 1 ? all[0].split(',') : all;
+      const items = all.length === 1 ? all[0]!.split(',') : all;
       return [name, items.map((text) => one((field.items as { type?: string } | undefined)?.type, text))];
     }
     if (all.length > 1) throw new ApiError('bad_request', `Send ${name} once.`, { [name]: 'Sent more than once.' });
-    return [name, one(field?.type, all[0])];
+    return [name, one(field?.type, all[0]!)];
   }));
 }
 

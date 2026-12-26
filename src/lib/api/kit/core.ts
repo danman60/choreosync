@@ -27,12 +27,13 @@ export function toApiError(e: unknown, where: string): ApiError {
   if (e instanceof ApiError) return e;
   const t = e as { name?: string; code?: string; message?: string; cause?: unknown };
   // The app's own refusals, in the words its pages show.
-  if (t?.name === 'TRPCError' && t.code && TRPC[t.code]) {
+  const code = t?.name === 'TRPCError' && t.code ? TRPC[t.code] : undefined;
+  if (code) {
     if (t.cause instanceof z.ZodError) return fromZod(t.cause);
     // tRPC takes the message of an inner error when the app gave none: that one is for the log.
     const inner = !t.message || t.message === t.code || t.message === (t.cause as Error | undefined)?.message;
     if (inner) console.error('[api]', where, t.code, t.message);
-    return new ApiError(TRPC[t.code], inner ? PLAIN[TRPC[t.code]] : t.message!);
+    return new ApiError(code, inner ? PLAIN[code] : t.message!);
   }
   console.error('[api]', where, t?.message ?? e);
   return new ApiError('internal', 'Something went wrong on our side. Try again.');
@@ -74,5 +75,5 @@ export function pageOf<T>(rows: T[], ask: { limit: number; cursor?: string }, id
   const before = ask.cursor === undefined ? -1 : rows.findIndex((row) => idOf(row) === ask.cursor);
   if (ask.cursor !== undefined && before < 0) throw new ApiError('conflict', 'The list changed meanwhile. Start again without cursor.');
   const items = rows.slice(before + 1, before + 1 + ask.limit);
-  return { items, next_cursor: before + 1 + items.length < rows.length ? idOf(items[items.length - 1]) : null };
+  return { items, next_cursor: before + 1 + items.length < rows.length ? idOf(items[items.length - 1]!) : null };
 }
