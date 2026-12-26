@@ -21,7 +21,7 @@ export default function LandingPage() {
       <header className="border-b border-[#e5e7eb]">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3 sm:px-8" aria-label="Main navigation">
           <Link href="/" className="text-xl font-bold tracking-tight text-[#111827] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5b21b6]">
-            Choreo<span className="text-[#5b21b6]">Sync</span>
+            <span>Choreo<span className="text-[#5b21b6]">Sync</span></span>
           </Link>
           <Link href="/login" className="rounded-md px-3 py-2 text-sm font-semibold text-[#374151] hover:bg-[#f3f4f6] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5b21b6]">Sign in</Link>
         </nav>
