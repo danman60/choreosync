@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ApiError, type ApiConfig, type Caller, type Scope } from './types';
 
 const CALLS_A_MINUTE = 120;
+const KEYS_A_STUDIO = 10;
 const hash = (key: string) => createHash('sha256').update(key).digest('hex');
 
 /** API_STUDIOS: absent or empty = off for everybody, a list of ids = only those, * = everybody. */
@@ -25,6 +26,8 @@ export async function makeKey(c: ApiConfig, by: { studioId: string; userId: stri
   if (!apiOn(by.studioId)) throw new Error('This is not switched on for your studio.');
   const clean = name.trim();
   if (!clean || clean.length > 80) throw new Error('Give the key a name of up to 80 characters.');
+  // shortcut: two presses in the same instant can make an eleventh key, count in the database if that ever matters.
+  if ((await listKeys(c, by.studioId)).length >= KEYS_A_STUDIO) throw new Error(`This studio has ${KEYS_A_STUDIO} working keys. Take one back first.`);
   const key = `td_${c.app}_${randomBytes(32).toString('base64url')}`;
   const { data, error } = await c.db().from(`${c.prefix}_api_keys`).insert({
     studio_id: by.studioId, made_by: by.userId, name: clean, key_hash: hash(key),

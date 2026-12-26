@@ -1,5 +1,6 @@
 -- Only the server reads or writes these. The key itself is never stored, only its SHA-256.
 begin;
+set local lock_timeout = '5s'; -- never make sign-ins wait behind the link to auth.users
 
 create table public.cs_api_keys (
   id uuid primary key default gen_random_uuid(),
