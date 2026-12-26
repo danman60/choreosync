@@ -32,9 +32,10 @@ interface Props {
   projects: Project[];
   songCounts: Record<string, number>;
   userEmail: string;
+  showSettings: boolean;
 }
 
-export function DashboardClient({ projects, songCounts, userEmail }: Props) {
+export function DashboardClient({ projects, songCounts, userEmail, showSettings }: Props) {
   // The date's style and day depend on the visitor's browser, so the server leaves it blank.
   const inBrowser = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [newProjectName, setNewProjectName] = useState("");
@@ -116,8 +117,13 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
               Choreo<span className="text-violet-600">Sync</span>
             </span>
           </Link>
-          <div className="flex items-center gap-3">
+          <div className={showSettings ? "flex items-center gap-1 sm:gap-3" : "flex items-center gap-3"}>
             <span className="text-sm text-gray-500 hidden sm:inline">{userEmail}</span>
+            {showSettings && (
+              <Button asChild variant="ghost" size="sm" className="min-h-11 sm:min-h-8">
+                <Link href="/settings" prefetch={false}>Settings</Link>
+              </Button>
+            )}
             <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={handleSignOut}>
               <LogOut className="h-4 w-4" aria-hidden />
               Sign out
