@@ -142,13 +142,13 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
                 New Project
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className={theme.workspace}>
               <DialogHeader>
                 <DialogTitle>Create Project</DialogTitle>
                 <DialogDescription>Give your competition music project a name.</DialogDescription>
               </DialogHeader>
               <form onSubmit={createProject} className="space-y-4">
-                {createError && <p role="alert" className="text-sm text-red-600">{createError}</p>}
+                {createError && <p role="alert" className="text-sm text-red-700">{createError}</p>}
                 <div className="space-y-1.5">
                   <Label htmlFor="project-name">Project Name</Label>
                   <Input
@@ -189,8 +189,8 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
                 className="hover:border-violet-300 hover:shadow-md transition-all h-full relative group"
               >
                 <Link href={`/project/${project.id}`} className="block">
-                  <CardHeader className="pb-2 pr-10">
-                    <CardTitle className="text-base">{project.name}</CardTitle>
+                  <CardHeader className="pb-2 pr-14">
+                    <CardTitle className="text-base leading-snug wrap-anywhere">{project.name}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <div className="flex items-center gap-1.5 text-sm text-gray-500">
@@ -219,7 +219,7 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
                         <MoreVertical className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent align="end" className={theme.workspace}>
                       <DropdownMenuItem
                         onClick={(e) => {
                           e.preventDefault();
@@ -231,7 +231,7 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
                         Rename
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        className="text-red-600"
+                        className="text-red-700"
                         onClick={(e) => {
                           e.preventDefault();
                           setChangeError(null);
@@ -252,13 +252,14 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
 
       {/* Rename dialog */}
       <Dialog open={!!renameDialog} onOpenChange={(open) => !open && setRenameDialog(null)}>
-        <DialogContent aria-describedby={undefined}>
+        <DialogContent className={theme.workspace} aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>Rename Project</DialogTitle>
           </DialogHeader>
           <form onSubmit={renameProject} className="space-y-4">
-            {changeError && <p role="alert" className="text-sm text-red-600">{changeError}</p>}
+            {changeError && <p role="alert" className="text-sm text-red-700">{changeError}</p>}
             <Input
+              aria-label="Project Name"
               value={renameDialog?.name || ""}
               onChange={(e) =>
                 setRenameDialog((prev) => prev ? { ...prev, name: e.target.value } : null)
@@ -279,14 +280,14 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
 
       {/* Delete confirm dialog */}
       <Dialog open={!!deleteConfirm} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
-        <DialogContent>
+        <DialogContent className={theme.workspace}>
           <DialogHeader>
-            <DialogTitle className="break-words">Delete &ldquo;{deleteConfirm?.name}&rdquo;?</DialogTitle>
+            <DialogTitle className="wrap-anywhere">Delete &ldquo;{deleteConfirm?.name}&rdquo;?</DialogTitle>
           </DialogHeader>
           <DialogDescription className="text-sm text-gray-600">
             This will permanently delete the project and all its songs. This cannot be undone.
           </DialogDescription>
-          {changeError && <p role="alert" className="text-sm text-red-600">{changeError}</p>}
+          {changeError && <p role="alert" className="text-sm text-red-700">{changeError}</p>}
           <div className="flex gap-2 mt-4">
             <Button variant="destructive" onClick={() => deleteConfirm && deleteProject(deleteConfirm.id)}>
               Delete

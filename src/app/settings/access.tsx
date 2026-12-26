@@ -159,7 +159,7 @@ export function Access({ account, initialKeys }: { account: string; initialKeys:
             <Button className={touch} onClick={close}>Done</Button>
           </> : dialog && <>
             <DialogHeader>
-              <DialogTitle className="px-4 break-words sm:pl-0">Take back {dialog.name}?</DialogTitle>
+              <DialogTitle className="wrap-anywhere">Take back {dialog.name}?</DialogTitle>
               <DialogDescription>Apps will no longer be able to use this key. Download addresses already issued can still work for up to an hour.</DialogDescription>
             </DialogHeader>
             <div className="flex justify-end gap-2">

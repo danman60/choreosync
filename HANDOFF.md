@@ -1,7 +1,4 @@
-Local fin/choreosync based on 64aba42. No push or deployment. The editor merges changed parts against the last saved song. An incompatible edit shows the current settings and asks for a retry. Making a cut waits for queued edits. The API keeps its documented replace-all behavior.
-No migration. Relies on the existing cs_songs.updated_at trigger used by the API. Lead can deploy code alone after review. Restore 64aba42 to undo.
-Proof in /mnt/sata/bulk/total-dance/private/loop/release-check/lanes/full/Fin/cs-proof. Scripts in /srv/data/fin/cs-proof. Reinstall with npm ci, use the loopback stack in /srv/data/api/choreosync-run and run `./check build`, `./check final`, then `./finish` from the proof directory. The stack is stopped.
-
-Done checklist
-1 and 2 pass desktop and phone widths, before and final PNGs. 3 pass choices, clear, presets, custom time, beat, generation, playback, MP3, JSON and rename in final.log. 4 pass signed out and two owners. 5 pass empty choices. 6 pass slow saves, double toggle, invalid seconds, back, reload, offline and retry.
-7 and 8 pass local server and browser logs. Only expected offline and stale tempo refusals. 9 pass types, lint and production build. 10 to 12 pass local fixtures only, no debug additions or live access. 13 n/a local only. 14 pass base commit and before.dump. 15 pass bundle, branch and log scan. 16 n/a pictures held. 17 pass report and limits. 18 n/a existing controls, conflict message in place. 19 pass row rules, separate owners and API checks. Login policy and billing unchanged.
+Local only, design/choreosync from e8e5cc6. No push, deployment or database changes to ship.
+Long names now wrap inside project cards, upload notices and confirmation dialogs. The close target is 44 pixels.
+Baseline inventory, screenshots and audit in /mnt/sata/bulk/total-dance/private/loop/release-check/lanes/design/choreosync.
+Handler comparison passes. Save feedback, touch sizing, motion and browser recheck still pending.

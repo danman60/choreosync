@@ -250,8 +250,8 @@ export function ProjectClient({ project, songs, userId }: Props) {
 
       <main data-anim="page" className="mx-auto max-w-5xl px-4 py-5 sm:py-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-balance break-words text-2xl font-bold text-gray-900">{project.name}</h1>
+          <div className="min-w-0">
+            <h1 className="text-balance wrap-anywhere text-2xl font-bold text-gray-900">{project.name}</h1>
             <p className="text-sm text-gray-500">
               {songs.length} song{songs.length !== 1 ? "s" : ""}
               {cutsReady.length > 0 &&
@@ -291,14 +291,14 @@ export function ProjectClient({ project, songs, userId }: Props) {
         </div>
 
         {uploadProgress && (
-          <div role="status" className="mb-4 rounded-lg bg-violet-50 border border-violet-200 px-4 py-2 text-sm text-violet-700">
+          <div role="status" className="mb-4 wrap-anywhere rounded-lg bg-violet-50 border border-violet-200 px-4 py-2 text-sm text-violet-700">
             {uploadProgress}
             <div className="cs-wait mt-2" aria-hidden />
           </div>
         )}
 
         {error && (
-          <div role="alert" className="sticky top-2 z-10 mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
+          <div role="alert" className="wrap-anywhere sticky top-2 z-10 mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
             {error}
           </div>
         )}
