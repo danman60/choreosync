@@ -7,7 +7,7 @@ One account owns the music. REST paths below follow `/api/v1`. MCP uses the oper
 | Projects, see names, creation times and song counts | list_projects | GET /projects |
 | Projects, start an empty project | create_project | POST /projects |
 | Projects, change its name | rename_project | PATCH /projects/{project_id} |
-| Project, open it and browse songs with lengths, tempo, choices and job states | list_songs | GET /projects/{project_id}/songs |
+| Project, open it and browse songs with lengths, tempo, routine settings and job states | list_songs | GET /projects/{project_id}/songs |
 | Song, inspect parts, counts of eight, tempo, choices and current cut | get_song | GET /songs/{song_id} |
 | Project or song, choose routine type or custom length | set_routine | PATCH /songs/{song_id}/routine |
 | Song, set or remove choices for parts, including clearing all | set_section_choices | PATCH /songs/{song_id}/sections |

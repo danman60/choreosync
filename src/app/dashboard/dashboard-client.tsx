@@ -255,6 +255,7 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Rename Project</DialogTitle>
+            <DialogDescription className="sr-only">Choose a new name for this project.</DialogDescription>
           </DialogHeader>
           <form onSubmit={renameProject} className="space-y-4">
             {changeError && <p role="alert" className="text-sm text-red-600">{changeError}</p>}
@@ -283,9 +284,9 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
           <DialogHeader>
             <DialogTitle className="break-words">Delete &ldquo;{deleteConfirm?.name}&rdquo;?</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-gray-600">
+          <DialogDescription className="text-sm text-gray-600">
             This will permanently delete the project and all its songs. This cannot be undone.
-          </p>
+          </DialogDescription>
           {changeError && <p role="alert" className="text-sm text-red-600">{changeError}</p>}
           <div className="flex gap-2 mt-4">
             <Button variant="destructive" onClick={() => deleteConfirm && deleteProject(deleteConfirm.id)}>
