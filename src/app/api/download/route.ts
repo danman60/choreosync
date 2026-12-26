@@ -1,3 +1,5 @@
+import { downloadAddress } from "@/lib/download";
+import { cutFilename } from "@/lib/music-workspace";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -44,20 +46,14 @@ export async function GET(request: Request) {
     );
   }
 
-  const filename = type === "cut" ? `cut-${song.original_filename.replace(/\.[^.]+$/, "")}.mp3` : song.original_filename;
-  const { data: signedUrl, error } = await supabase.storage
-    .from("choreosync")
-    .createSignedUrl(storagePath, 3600);
-
-  if (error || !signedUrl) {
+  const filename = type === "cut" ? cutFilename(song.original_filename) : song.original_filename;
+  const download = await downloadAddress(supabase, storagePath, filename);
+  if (!download) {
     return NextResponse.json(
       { error: "Failed to create download URL" },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({
-    url: `${signedUrl.signedUrl}&download=${encodeURIComponent(filename)}`, // the library would leave & and # in the name as they are
-    filename,
-  });
+  return NextResponse.json(download);
 }

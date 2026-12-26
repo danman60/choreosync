@@ -1,5 +1,6 @@
 "use client";
 
+import { editSong, routine } from "@/lib/music-workspace";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { downloadZip } from "client-zip";
 import { createClient } from "@/lib/supabase/client";
@@ -30,7 +31,7 @@ import theme from "@/components/editor-theme.module.css";
 import { saveCut } from "@/lib/save-cut";
 import { cn, NO_CONNECTION, problemText } from "@/lib/utils";
 import type { Project, Song, RoutineType } from "@/lib/types";
-import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld } from "@/lib/types";
+import { ROUTINE_LABELS, formatDuration, isCutOld } from "@/lib/types";
 
 interface Props {
   project: Project;
@@ -138,14 +139,9 @@ export function ProjectClient({ project, songs, userId }: Props) {
 
   async function updateRoutineType({ id: songId, routine_type, target_duration_ms }: Song, routineType: RoutineType) {
     if (routine_type === "custom" && target_duration_ms) ownLength.current[songId] = target_duration_ms;
-    const targetMs =
-      routineType === "custom" ? ownLength.current[songId] ?? 150000 : ROUTINE_DURATIONS[routineType]; // 2:30 until they change it on the song page
-
+    const choice = routine(routineType, ownLength.current[songId] ?? 150000);
     setError(null);
-    const { error: saveError } = await supabase
-      .from("cs_songs")
-      .update({ routine_type: routineType, target_duration_ms: targetMs })
-      .eq("id", songId);
+    const { error: saveError } = await editSong(supabase, songId, choice);
     if (saveError) setError("Your last change could not be saved. Check your connection and try again.");
 
     router.refresh();

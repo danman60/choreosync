@@ -1,3 +1,5 @@
+import { downloadAddress } from "@/lib/download";
+import { cutFilename } from "@/lib/music-workspace";
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -34,13 +36,11 @@ export async function POST(request: Request) {
 
   const downloads = await Promise.all(
     songs.map(async (song) => {
-      const filename = `cut-${song.original_filename.replace(/\.[^.]+$/, "")}.mp3`;
-      const { data } = await supabase.storage
-        .from("choreosync")
-        .createSignedUrl(song.cut_storage_path!, 3600, { download: filename });
+      const filename = cutFilename(song.original_filename);
+      const data = await downloadAddress(supabase, song.cut_storage_path!, filename);
       return {
         songId: song.id,
-        url: data?.signedUrl || null,
+        url: data?.url || null,
         filename,
       };
     })

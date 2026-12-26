@@ -1,5 +1,6 @@
 "use client";
 
+import { editSong, recitalDetails, routine, validLength } from "@/lib/music-workspace";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -32,7 +33,7 @@ import theme from "@/components/editor-theme.module.css";
 import { saveCut } from "@/lib/save-cut";
 import { cn, problemText } from "@/lib/utils";
 import type { Song, RoutineType, SectionTag } from "@/lib/types";
-import { ROUTINE_LABELS, ROUTINE_DURATIONS, formatDuration, isCutOld, nameSongSections, withoutStuckJob } from "@/lib/types";
+import { ROUTINE_LABELS, formatDuration, isCutOld, nameSongSections, withoutStuckJob } from "@/lib/types";
 
 interface Props {
   song: Song;
@@ -89,7 +90,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     saving.current = saving.current
       .then(async () => {
         // Saving to a song that is gone is no error, it just gives no row back.
-        const { data } = await supabase.from("cs_songs").update(change).eq("id", song.id).select("id");
+        const { data } = await editSong(supabase, song.id, change).select("id");
         if (!data?.length) return false;
         router.refresh(); // or the browser's Back button brings back this page as it was before the change
         return true;
@@ -192,20 +193,8 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   }
 
   function exportRecitalCut() {
-    const durationMs = song.cut_duration_ms;
-    if (song.cut_status !== "ready" || !durationMs || durationMs <= 0) return;
-
-    const title = song.original_filename.replace(/\.[^.]+$/, "");
-    const metadata = {
-      version: 1,
-      source: "choreosync",
-      projectId: song.project_id,
-      songId: song.id,
-      songTitle: title,
-      cutDurationMs: durationMs,
-      cutFilename: `cut-${title}.mp3`,
-      sourceUpdatedAt: song.updated_at,
-    };
+    const metadata = recitalDetails(song);
+    if (!metadata) return;
     const blob = new Blob([JSON.stringify(metadata, null, 2) + "\n"], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -227,9 +216,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   );
 
   const customMs = (customMinutes * 60 + customSeconds) * 1000;
-  const customFits =
-    Number.isInteger(customMinutes) && Number.isInteger(customSeconds) &&
-    customMinutes >= 0 && customMinutes <= 10 && customSeconds >= 0 && customSeconds <= 59 && customMs > 0;
+  const customFits = validLength(customMinutes, customSeconds);
 
   /** Shows a change at once and saves it. A message about how it was before goes away. */
   async function change(changed: Partial<Song>) {
@@ -239,8 +226,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
   }
 
   function updateRoutineType(routineType: RoutineType) {
-    const targetMs = routineType !== "custom" ? ROUTINE_DURATIONS[routineType] : customFits ? customMs : song.target_duration_ms;
-    change({ routine_type: routineType, target_duration_ms: targetMs });
+    change(routine(routineType, customFits ? customMs : song.target_duration_ms));
   }
 
   function updateCustomDuration() {

@@ -1,5 +1,6 @@
 "use client";
 
+import { addProject, changeProjectName } from "@/lib/music-workspace";
 import { useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -61,10 +62,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
       return;
     }
 
-    const { error } = await supabase.from("cs_projects").insert({
-      user_id: user.id,
-      name: newProjectName.trim(),
-    });
+    const { error } = await addProject(supabase, user.id, newProjectName);
 
     if (!error) {
       setNewProjectName("");
@@ -80,10 +78,7 @@ export function DashboardClient({ projects, songCounts, userEmail }: Props) {
     e.preventDefault();
     if (!renameDialog || !renameDialog.name.trim()) return;
 
-    const { error } = await supabase
-      .from("cs_projects")
-      .update({ name: renameDialog.name.trim() })
-      .eq("id", renameDialog.id);
+    const { error } = await changeProjectName(supabase, renameDialog.id, renameDialog.name);
     if (error) return setChangeError("Could not rename the project. Check your connection and try again.");
 
     setRenameDialog(null);
