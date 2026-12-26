@@ -2,11 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ROUTINE_DURATIONS, type RoutineType, type Song } from "./types";
 
 export function addProject(db: SupabaseClient, userId: string, name: string) {
-  return db.from("cs_projects").insert({ user_id: userId, name: name.trim() }).select("id,name,created_at").single();
+  return db.from("cs_projects").insert({ user_id: userId, name: name.trim() });
 }
 
 export function changeProjectName(db: SupabaseClient, id: string, name: string) {
-  return db.from("cs_projects").update({ name: name.trim() }).eq("id", id).select("id,name,created_at").maybeSingle();
+  return db.from("cs_projects").update({ name: name.trim() }).eq("id", id);
 }
 
 export function routine(type: RoutineType, customMs: number | null) {

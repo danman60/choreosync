@@ -1,12 +1,8 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import type { ApiConfig } from "./kit/types";
-import { apiOn } from "./kit/keys";
+import { enabled } from "./enabled";
 import { operations } from "./operations";
-
-export function enabled(account: string) {
-  return !!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() && apiOn(account);
-}
 
 function db() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -23,7 +19,9 @@ export const api: ApiConfig = {
   async owner(studioId, userId) {
     if (studioId !== userId || !enabled(userId)) return null;
     const { data, error } = await db().auth.admin.getUserById(userId);
-    if (error || data.user?.id !== userId) return null;
+    const user = data.user;
+    if (error || user?.id !== userId || user.deleted_at) return null;
+    if (user.banned_until && Date.parse(user.banned_until) > Date.now()) return null;
     return { studioName: "Personal ChoreoSync account", timeZone: "America/New_York" };
   },
   operations,

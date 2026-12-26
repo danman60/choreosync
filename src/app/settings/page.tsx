@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { api } from "@/lib/api/config";
 import { listKeys } from "@/lib/api/kit/keys";
 import theme from "@/components/editor-theme.module.css";
 import { settingsOwner } from "./owner";
@@ -10,7 +9,7 @@ import { Access } from "./access";
 export default async function Settings() {
   const owner = await settingsOwner();
   if (!owner) notFound();
-  const keys = await listKeys(api, owner.studioId).catch(() => null);
+  const keys = await listKeys(owner.api, owner.studioId).catch(() => null);
   return (
     <div className={`${theme.workspace} flex h-dvh flex-col bg-gray-50 text-gray-900 tabular-nums`}>
       <header className="border-b bg-white">

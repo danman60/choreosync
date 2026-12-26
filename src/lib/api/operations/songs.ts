@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { isCutOld, nameSongSections, withoutStuckJob, type Song } from "@/lib/types";
+import { ROUTINE_DURATIONS, isCutOld, nameSongSections, withoutStuckJob, type Song } from "@/lib/types";
 import { editSong, routine, validLength } from "@/lib/music-workspace";
 import { ApiError, defineOperation, listInput, listOutput, notFound } from "../kit";
 
@@ -53,7 +53,7 @@ export async function projectPage(userId: string, { project_id, limit, cursor }:
   if (!project) throw notFound("Project");
   const songs = () => db.from("cs_songs").select("*").eq("user_id", userId).eq("project_id", project_id);
   let query = songs();
-  if (cuts) query = query.not("cut_storage_path", "is", null);
+  if (cuts) query = query.or("cut_status.eq.ready,cut_storage_path.not.is.null");
   if (cursor !== undefined) {
     if (!z.uuid().safeParse(cursor).success) throw notFound("Song");
     const { data, error } = await songs().eq("id", cursor).maybeSingle();
@@ -136,10 +136,12 @@ async function save(s: Song, changes: Parameters<typeof editSong>[2]) {
   return withoutStuckJob(data);
 }
 
+const presets = Object.entries(ROUTINE_DURATIONS).map(([type, ms]) => `${type} ${ms / 1000} seconds`).join(", ");
+
 export const setRoutine = defineOperation({
   name: "set_routine", method: "PATCH", path: "/songs/{song_id}/routine",
   title: "Choose routine length",
-  description: "Set the routine and its target length. Presets use the editor’s times. The existing audio stays unchanged.",
+  description: `Set the target length for a future cut. This does not make a cut or change the saved audio. Choose ${presets}, or custom with target_seconds.`,
   input: oneSong.extend({
     routine_type: routineType.describe("Routine preset or custom for your own length."),
     target_seconds: z.number().int().positive().optional().describe("Required only for custom. Give whole seconds from 1 through 659."),

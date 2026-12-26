@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { createAccess, revokeAccess } from "./actions";
 
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
-const touch = "min-h-11 sm:min-h-9 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700";
+const touch = "min-h-11 sm:min-h-9 transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700";
 
 function CopyValue({ value, label }: { value: string; label: string }) {
   const [message, setMessage] = useState("");
@@ -65,6 +65,7 @@ export function Access({ account, initialKeys }: { account: string; initialKeys:
       if (dialog === "create") {
         const made = await createAccess(account, name.trim(), write);
         if (!made) throw new Error();
+        if ("error" in made) return setError(made.error);
         setKeys(rows => [made.row, ...rows]);
         setSecret(made.key);
         setDialog("shown");
@@ -158,8 +159,8 @@ export function Access({ account, initialKeys }: { account: string; initialKeys:
             <Button className={touch} onClick={close}>Done</Button>
           </> : dialog && <>
             <DialogHeader>
-              <DialogTitle className="break-all">Take back {dialog.name}?</DialogTitle>
-              <DialogDescription>Apps using this key will lose access immediately.</DialogDescription>
+              <DialogTitle className="px-4 break-words sm:pl-0">Take back {dialog.name}?</DialogTitle>
+              <DialogDescription>Apps will no longer be able to use this key. Download addresses already issued can still work for up to an hour.</DialogDescription>
             </DialogHeader>
             <div className="flex justify-end gap-2">
               <Button variant="outline" className={touch} disabled={busy} onClick={close}>Cancel</Button>

@@ -13,9 +13,9 @@ const download = oneSong.extend({
 });
 
 async function sign(s: Song) {
-  if (s.cut_status !== "ready" || !s.cut_storage_path) throw notFound("Finished cut");
+  if (s.cut_status !== "ready" || !s.cut_storage_path) return null;
   const file = await downloadAddress(await createClient(), s.cut_storage_path, cutFilename(s.original_filename));
-  if (!file) throw notFound("Finished cut");
+  if (!file) return null;
   return { ...file, song_id: s.id, expires_in_seconds: linkSeconds };
 }
 
@@ -25,20 +25,36 @@ export const getDownload = defineOperation({
   description: "Get a private address for the saved MP3 that expires in one hour. This does not remake an older cut.",
   input: oneSong, output: download,
   async run({ userId }, { song_id }) {
-    return sign(await readSong(userId, song_id));
+    const file = await sign(await readSong(userId, song_id));
+    if (!file) throw notFound("Finished cut");
+    return file;
   },
 });
 
 export const listDownloads = defineOperation({
   name: "list_cut_downloads", method: "GET", path: "/projects/{project_id}/downloads",
   title: "Download project cuts",
-  description: "Get separate private addresses for finished cuts in one project. Each expires in an hour. The browser can package them as a ZIP.",
-  input: inProject, output: listOutput(download),
+  description: "Get separate private addresses for finished cuts in one project. Each expires in an hour. The project page can package them as a ZIP. Songs without a working download are listed separately.",
+  input: inProject,
+  output: listOutput(download).extend({
+    unavailable: z.array(oneSong.extend({
+      filename: z.string().describe("Original song filename."),
+    })).describe("Songs whose finished cut could not be downloaded on this page."),
+  }),
   async run({ userId }, input) {
     const { items, next_cursor } = await projectPage(userId, input, true);
     const files = [];
-    for (let i = 0; i < items.length; i += 8) files.push(...await Promise.all(items.slice(i, i + 8).map(sign)));
-    return { items: files, next_cursor };
+    const unavailable = [];
+    for (let i = 0; i < items.length; i += 8) {
+      const batch = items.slice(i, i + 8);
+      const results = await Promise.all(batch.map(sign));
+      for (const [index, file] of results.entries()) {
+        const song = batch[index];
+        if (file) files.push(file);
+        else unavailable.push({ song_id: song.id, filename: song.original_filename });
+      }
+    }
+    return { items: files, unavailable, next_cursor };
   },
 });
 

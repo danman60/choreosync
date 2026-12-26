@@ -252,10 +252,9 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
 
       {/* Rename dialog */}
       <Dialog open={!!renameDialog} onOpenChange={(open) => !open && setRenameDialog(null)}>
-        <DialogContent>
+        <DialogContent aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>Rename Project</DialogTitle>
-            <DialogDescription className="sr-only">Choose a new name for this project.</DialogDescription>
           </DialogHeader>
           <form onSubmit={renameProject} className="space-y-4">
             {changeError && <p role="alert" className="text-sm text-red-600">{changeError}</p>}

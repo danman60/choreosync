@@ -71,6 +71,58 @@ async function login(page, prefix) {
   await page.waitForURL("**/dashboard");
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
 }
+async function checkKeyLimit(page, admin, account) {
+  const working = () => rows(admin.from("cs_api_keys").select("id").eq("studio_id", account).is("revoked_at", null));
+  const before = await working();
+  check(before.length > 0 && before.length < 10, "room for temporary keys");
+  const prefix = "Key check " + randomUUID().slice(0, 8) + " ";
+  const click = name => page.getByRole("button", { name, exact: true }).click();
+  const attempt = async n => {
+    await click("Make a key");
+    await page.getByLabel("Key name").click();
+    await page.keyboard.type(prefix + n);
+    await click("Make key");
+  };
+  await page.getByRole("link", { name: "Settings" }).click();
+  try {
+    for (let n = before.length + 1; n <= 10; n++) {
+      await attempt(n);
+      await click("Done");
+    }
+    check((await working()).length === 10, "ten active keys");
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await attempt(11);
+      const dialog = page.getByRole("dialog");
+      const refusal = dialog.getByRole("alert");
+      await refusal.waitFor();
+      same(await refusal.innerText(), "This studio has 10 working keys. Take one back first.", "eleventh key explanation");
+      check((await working()).length === 10, "eleventh key refused");
+      await page.screenshot({ path: out + "/limit-" + width + ".png" });
+      await dialog.getByRole("button", { name: "Close" }).click();
+      const last = page.locator("ul li").filter({ hasText: prefix + "10" });
+      await last.getByRole("button", { name: "Take back" }).click();
+      await dialog.getByText(/Download addresses already issued/).waitFor();
+      check((await dialog.innerText()).includes("up to an hour"), "revocation explains earlier downloads");
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: out + "/revoke-" + width + ".png" });
+      await click("Cancel");
+    }
+    await page.locator("ul li").filter({ hasText: prefix + "10" }).getByRole("button").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Take back" }).click();
+    await page.getByText("Key taken back.").waitFor();
+    await attempt(11);
+    await click("Done");
+    check((await working()).length === 10, "can replace a revoked key");
+    console.log("Ten key limit, revocation copy and replacement passed");
+  } finally {
+    await rows(admin.from("cs_api_keys").update({ revoked_at: new Date().toISOString() })
+      .eq("studio_id", account).like("name", prefix + "%").is("revoked_at", null));
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  same((await working()).map(k => k.id).sort(), before.map(k => k.id).sort(), "temporary keys retired");
+}
+
 async function run(browser) {
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   p.setDefaultTimeout(12000);
@@ -97,6 +149,23 @@ async function run(browser) {
   const project_id = project.id, song_id = song.id;
   const proj = () => rows(a.db.from("cs_projects").select("*").eq("id", project_id).single());
   const track = () => rows(a.db.from("cs_songs").select("*").eq("id", song_id).single());
+  // Run on a fresh server. Nothing above has used an API key. Start both
+  // requests together, then exercise a separate cold account ten times.
+  const cold = async (key, expected) => {
+    const response = await fetch(base + paths[0], {
+      headers: { authorization: "Bearer " + key }, redirect: "error",
+    });
+    const body = await response.json();
+    if (!response.ok) console.error("Cold call", response.status, JSON.stringify(body.error));
+    check(response.ok && body.items?.[0]?.project_id === expected, "cold call returned the correct account");
+    return body;
+  };
+  const pair = await Promise.all([cold(write, project_id), cold(write, project_id)]);
+  same(pair[0], pair[1], "two first calls together");
+  const peer = await rows(b.db.from("cs_projects").select("id").single());
+  for (let i = 0; i < 10; i++) await cold(other, peer.id);
+  console.log("First pair and ten sequential project reads passed");
+
   for (const table of ["cs_api_keys", "cs_api_calls"]) {
     await rows(admin.from(table).select("id").limit(1));
     for (const { db } of [a, b]) check((await db.from(table).select("id")).error, table + " closed");
@@ -115,6 +184,16 @@ async function run(browser) {
     for (const [method, info] of Object.entries(methods)) routes.set(info.operationId, [method.toUpperCase(), path]);
   }
   const c = await connect(write), r = await connect(read), second = await connect(other);
+  const tools = (await c.listTools()).tools;
+  for (const [name, words] of [
+    ["set_routine", ["does not make a cut", "solo 150 seconds", "duo 150 seconds", "small_group 165 seconds", "large_group 180 seconds", "production 240 seconds"]],
+    ["list_cut_downloads", ["The project page can package them as a ZIP."]],
+  ]) {
+    const description = tools.find(t => t.name === name)?.description;
+    check(words.every(word => description?.includes(word)), name + " guidance");
+    const [method, path] = routes.get(name);
+    same(spec.paths[path][method.toLowerCase()].description, description, name + " OpenAPI guidance");
+  }
   const names = async client => (await client.listTools()).tools.map(t => t.name).sort();
   same(await names(c), [...routes.keys()].sort(), "MCP and OpenAPI names");
   same(await names(r), [...routes.keys()].filter(n => routes.get(n)[0] === "GET").sort(), "read tools only");
@@ -175,6 +254,7 @@ async function run(browser) {
   same(await tool(mixed, "list_projects", {}), list, "MCP key before browser cookie");
   await p.context().clearCookies();
   await login(p, "API_CHECK");
+  await checkKeyLimit(p, admin, a.id);
   const both = async (name, input = args[name], normalize = x => x) => {
     const first = await rest(name, input);
     const next = await tool(c, name, input);
@@ -209,6 +289,33 @@ async function run(browser) {
     check(result.items.length === 1 && result.next_cursor === null, "project downloads");
     return file(result.items[0]);
   });
+  // A ready row can outlive its file. Keep the good cut and report only the missing song.
+  const absent = randomUUID();
+  const missingName = "Missing cut.mp3";
+  const folder = a.id + "/" + project_id + "/" + absent;
+  await rows(a.db.from("cs_songs").insert({
+    id: absent, project_id, user_id: a.id, original_filename: missingName,
+    storage_path: folder + ".mp3", cut_storage_path: folder + "-cut.mp3", cut_status: "ready",
+  }));
+  try {
+    const unavailable = [{ song_id: absent, filename: missingName }];
+    await both("list_cut_downloads", { project_id }, async result => {
+      same(result.unavailable, unavailable, "missing song named without an address");
+      check(result.items.length === 1, "keep the good cut");
+      return file(result.items[0]);
+    });
+    const page = await both("list_cut_downloads", { project_id, limit: 1 });
+    same(page, { items: [], unavailable, next_cursor: absent }, "missing file preserves cursor");
+    await both("list_cut_downloads", { project_id, cursor: page.next_cursor }, async result => {
+      same(result.unavailable, [], "no missing files on second page");
+      return file(result.items[0]);
+    });
+    await rest("get_cut_download", { song_id: absent }, write, 404);
+    await tool(c, "get_cut_download", { song_id: absent }, true);
+    console.log("Partial project downloads, paging and single cut refusal passed");
+  } finally {
+    await rows(a.db.from("cs_songs").delete().eq("id", absent));
+  }
   async function picture(name, url, locator) {
     await p.goto(base + url);
     await locator.waitFor();
@@ -260,6 +367,16 @@ async function run(browser) {
   const restored = await track();
   same({ ...restored, updated_at: song.updated_at }, song, "song restored apart from update clock");
   same(await rest("list_projects", {}), list, "temporary projects removed");
+  // Global sign out also ends the cached connection that the API just used.
+  const beforeLogout = await rest("list_projects", {});
+  const { error: logoutError } = await a.db.auth.signOut({ scope: "global" });
+  check(!logoutError, "global sign out");
+  await new Promise(resolve => setTimeout(resolve, 11_000));
+  same(await rest("list_projects", {}), beforeLogout, "REST connection renewed after global sign out");
+  same(await tool(c, "list_projects", {}), beforeLogout, "MCP connection renewed after global sign out");
+  await p.goto(base + "/dashboard");
+  check(new URL(p.url()).pathname === "/login", "other browser session ended");
+  console.log("After global sign out and 11 seconds, REST and MCP still work and the browser needs sign in");
   same([...seen].sort(), [...routes.keys()].sort(), "every operation");
   console.log("REST, MCP, page and database", [...seen].join(", "));
 
@@ -290,6 +407,16 @@ async function run(browser) {
     await rows(table().insert({ studio_id: user.id, made_by: user.id, name: "Temporary account",
       scopes: ["read"], key_start: temporary.slice(0, 18), key_hash: createHash("sha256").update(temporary).digest("hex") }));
     same(await http(paths[0], temporary, 200), { items: [], next_cursor: null }, "new account");
+    await rows(admin.auth.admin.updateUserById(user.id, { ban_duration: "1h" }));
+    await http(paths[0], temporary, 401);
+    await http(paths[2], temporary, 401, "POST", {});
+    await rows(admin.auth.admin.updateUserById(user.id, { ban_duration: "none" }));
+    await http(paths[0], temporary, 200);
+    await rows(admin.auth.admin.deleteUser(user.id, true));
+    check((await rows(table().select("id").eq("made_by", user.id))).length === 1, "key survives soft deletion");
+    await http(paths[0], temporary, 401);
+    await http(paths[2], temporary, 401, "POST", {});
+    console.log("Cached account refused during ban and after soft deletion");
   } finally {
     await rows(admin.auth.admin.deleteUser(user.id));
   }

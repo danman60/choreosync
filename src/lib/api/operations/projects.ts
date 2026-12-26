@@ -45,7 +45,7 @@ export const createProject = defineOperation({
   description: "Start an empty project. The owner can add audio on the project page.",
   input: z.object({ name }), output: project,
   async run({ userId }, input) {
-    const { data, error } = await addProject(await createClient(), userId, input.name);
+    const { data, error } = await addProject(await createClient(), userId, input.name).select("id,name,created_at").single();
     if (error) throw error;
     return { project_id: data.id, name: data.name, created_at: data.created_at };
   },
@@ -57,7 +57,7 @@ export const renameProject = defineOperation({
   description: "Change the name on the project. All songs and cuts stay in place.",
   input: z.object({ project_id: project.shape.project_id, name }), output: project,
   async run(_, input) {
-    const { data, error } = await changeProjectName(await createClient(), input.project_id, input.name);
+    const { data, error } = await changeProjectName(await createClient(), input.project_id, input.name).select("id,name,created_at").maybeSingle();
     if (error) throw error;
     if (!data) throw notFound("Project");
     return { project_id: data.id, name: data.name, created_at: data.created_at };

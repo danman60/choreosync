@@ -1,4 +1,4 @@
-import { enabled } from "@/lib/api/config";
+import { enabled } from "@/lib/api/enabled";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { DashboardClient } from "./dashboard-client";
