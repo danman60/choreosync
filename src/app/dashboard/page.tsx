@@ -1,3 +1,4 @@
+import { sessionNotice } from "@/lib/supabase/session-notice";
 import { enabled } from "@/lib/api/enabled";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -5,6 +6,9 @@ import { DashboardClient } from "./dashboard-client";
 import type { Project } from "@/lib/types";
 
 export default async function DashboardPage() {
+  const notice = await sessionNotice();
+  if (notice) return notice;
+
   const supabase = await createClient();
   const {
     data: { user },

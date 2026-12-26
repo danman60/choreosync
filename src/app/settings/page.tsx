@@ -1,3 +1,4 @@
+import { sessionNotice } from "@/lib/supabase/session-notice";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -7,6 +8,9 @@ import { settingsOwner } from "./owner";
 import { Access } from "./access";
 
 export default async function Settings() {
+  const notice = await sessionNotice();
+  if (notice) return notice;
+
   const owner = await settingsOwner();
   if (!owner) notFound();
   const keys = await listKeys(owner.api, owner.studioId).catch(() => null);

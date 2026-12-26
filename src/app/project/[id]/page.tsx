@@ -1,3 +1,4 @@
+import { sessionNotice } from "@/lib/supabase/session-notice";
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { ProjectClient } from "./project-client";
@@ -10,6 +11,9 @@ export default async function ProjectPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const notice = await sessionNotice();
+  if (notice) return notice;
+
   const supabase = await createClient();
   const {
     data: { user },

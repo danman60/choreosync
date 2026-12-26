@@ -4,5 +4,6 @@ Editor feedback follows confirmed writes. Failures stay by the affected part. Lo
 Build, types, lint, both function locks and Chromium checks passed at 390 and 1440. Twelve Quiet Windows decoded to 150 seconds.
 Open proposals cover phone cut access and waveform zoom. No database changes. Local stack removed. Empty .qa/rebuild left untracked after removal refusal.
 
-Slow sign-in from ad3b4bc. Proxy now has a shared five-second deadline for its own auth requests and waits for a definitive result before applying cookie changes.
-Proxy-only test let home render, but the independent dashboard check still waited or redirected during an outage. Protected-page verification pending.
+Slow sign-in from ad3b4bc. Use both commits together. The proxy limits its own auth work to five seconds and forwards issued cookies even on outages and redirects.
+A proxy-only fix left the second user lookup hanging. On outage, a request-only flag lets the four private pages display the existing retry message without private data. All identity checks remain in place.
+Local Chromium at 390 and 1440 passed freeze, 504, recovery, signed-out denial and real expired-session rotation. See lanes/design/fix-last-choreosync.md beside the design report. Test stack and build output removed.
