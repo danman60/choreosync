@@ -42,6 +42,7 @@ export function openApi(c: ApiConfig, origin: string) {
         400: error('A field is missing or wrong.'), 401: error('No key, or not a working one.'),
         403: error('This key may not do that.'), 404: error('Not there, or not yours.'),
         409: error('Not possible right now, for example because it changed meanwhile.'), 429: error('Too many calls. See Retry-After.'),
+        500: error('Something went wrong on our side.'),
       },
     };
   }

@@ -7,11 +7,20 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
  * shortcut: makes a sign-in link and uses it at once, which replaces a password-reset link that person has open;
  * sign a short token instead when the app has its own signing key.
  */
-const open = new Map<string, { client: SupabaseClient; until: number }>();
+const open = new Map<string, { client: Promise<SupabaseClient>; until: number }>();
 
-export async function clientAs(url: string, anonKey: string, serviceKey: string, userId: string): Promise<SupabaseClient> {
+export function clientAs(url: string, anonKey: string, serviceKey: string, userId: string): Promise<SupabaseClient> {
   const have = open.get(userId);
   if (have && have.until > Date.now()) return have.client;
+  // Calls at the same moment share one sign-in. The second try is for another server that used its link in between.
+  const signedIn = signIn(url, anonKey, serviceKey, userId).catch(() => signIn(url, anonKey, serviceKey, userId));
+  const mine = { client: signedIn.then((s) => { mine.until = s.until; return s.client; }), until: Date.now() + 60_000 };
+  open.set(userId, mine);
+  mine.client.catch(() => { if (open.get(userId) === mine) open.delete(userId); });
+  return mine.client;
+}
+
+async function signIn(url: string, anonKey: string, serviceKey: string, userId: string) {
   const off = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
   const admin = createClient(url, serviceKey, off).auth.admin;
   const { data: person, error: noPerson } = await admin.getUserById(userId);
@@ -21,6 +30,5 @@ export async function clientAs(url: string, anonKey: string, serviceKey: string,
   const client = createClient(url, anonKey, off);
   const { data, error } = await client.auth.verifyOtp({ type: 'magiclink', token_hash: link.properties.hashed_token });
   if (error || data.user?.id !== userId || !data.session) throw new Error(`no session: ${error?.message ?? 'another person'}`);
-  open.set(userId, { client, until: Date.now() + (data.session.expires_in - 300) * 1000 });
-  return client;
+  return { client, until: Date.now() + (data.session.expires_in - 300) * 1000 };
 }

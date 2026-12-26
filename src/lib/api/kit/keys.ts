@@ -49,19 +49,35 @@ export async function takeKeyBack(c: ApiConfig, studioId: string, keyId: string)
 
 export type Entry = { caller: Caller; studioName: string; timeZone: string; callId: number };
 
-/** Key → caller. Throws unless the key is known, its maker is still an owner, and the studio is switched on. */
-export async function enter(c: ApiConfig, request: Request, operation: string): Promise<Entry> {
+const MOST_BYTES = 1_000_000;
+/** The body as text, stopped at 1 MB while it comes in. */
+export async function readBody(request: Request): Promise<string> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  if (request.body) for await (const part of request.body as unknown as AsyncIterable<Uint8Array>) {
+    if ((size += part.byteLength) > MOST_BYTES) throw new ApiError('bad_request', 'That is too much at once: up to 1 MB.');
+    parts.push(part);
+  }
+  return Buffer.concat(parts).toString('utf8');
+}
+
+/** The key in the header, if it can be one of this app. Costs nothing, so it comes before the body is read. */
+export function keyOf(c: ApiConfig, request: Request): string {
   if (!apiOn()) throw new ApiError('not_found', 'Not found.');
   const key = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
-  const wrong = new ApiError('unauthorized', `Send a ${c.name} key in the Authorization header: Bearer td_${c.app}_...`);
-  if (!new RegExp(`^td_${c.app}_[A-Za-z0-9_-]{43}$`).test(key)) throw wrong;
+  if (!new RegExp(`^td_${c.app}_[A-Za-z0-9_-]{43}$`).test(key)) throw wrongKey(c);
+  return key;
+}
+const wrongKey = (c: ApiConfig) => new ApiError('unauthorized', `Send a ${c.name} key in the Authorization header: Bearer td_${c.app}_...`);
 
+/** Key → caller. Comes right before the work, after the body is there, so a key taken back meanwhile stops. Throws unless the key is known, its maker is still an owner, and the studio is switched on. */
+export async function enter(c: ApiConfig, key: string, operation: string): Promise<Entry> {
   const { data, error } = await c.db().rpc(`${c.prefix}_api_enter`, { p_hash: hash(key), p_operation: operation.slice(0, 80) });
   if (error) {
     console.error('[api] enter', error.message);
     throw new ApiError('internal', 'Something went wrong on our side. Try again.');
   }
-  if (!data) throw wrong;
+  if (!data) throw wrongKey(c);
   const found = data as { key_id: string; studio_id: string; made_by: string; scopes: Scope[]; call_id: number; recent: number };
   const refuse = async (e: ApiError) => { await leave(c, found.call_id, e.status); return e; };
   if (!apiOn(found.studio_id)) throw await refuse(new ApiError('not_found', 'Not found.'));

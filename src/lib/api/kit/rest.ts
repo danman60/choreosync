@@ -1,10 +1,8 @@
 import 'server-only';
-import { runOperation, toApiError } from './core';
-import { enter, leave, type Entry } from './keys';
+import { checkInput, runOperation, toApiError } from './core';
+import { enter, keyOf, leave, readBody, type Entry } from './keys';
 import { inputSchema, pathFields } from './openapi';
 import { ApiError, type AnyOperation, type ApiConfig } from './types';
-
-const MOST_BYTES = 1_000_000;
 
 function find(c: ApiConfig, method: string, segments: string[]) {
   const here = c.operations.flatMap((op) => {
@@ -41,8 +39,7 @@ function fromQuery(op: AnyOperation, query: URLSearchParams): Record<string, unk
 }
 
 async function fromBody(request: Request): Promise<Record<string, unknown>> {
-  const text = await request.text();
-  if (text.length > MOST_BYTES) throw new ApiError('bad_request', 'That is too much at once: up to 1 MB.');
+  const text = await readBody(request);
   if (!text) return {};
   let body: unknown;
   try { body = JSON.parse(text); } catch { throw new ApiError('bad_request', 'The body is not JSON.'); }
@@ -56,14 +53,18 @@ export const restRoute = (c: ApiConfig) => async (request: Request, { params }: 
   let where = 'rest';
   let answer: Response;
   try {
+    const key = keyOf(c, request);
     const hit = find(c, request.method, (await params).path);
     where = hit?.op.name ?? 'unknown';
-    entry = await enter(c, request, where);
+    // A wrong body is only told to somebody with a working key.
+    const body = hit && request.method !== 'GET' ? await fromBody(request).catch((e: unknown) => e as ApiError) : null;
+    entry = await enter(c, key, where);
     if (!hit) throw new ApiError('not_found', 'There is nothing at this address. See /api/v1/openapi.json for all of them.');
-    const sent = request.method === 'GET' ? fromQuery(hit.op, new URL(request.url).searchParams) : await fromBody(request);
+    if (body instanceof Error) throw body;
+    const sent = body ?? fromQuery(hit.op, new URL(request.url).searchParams);
     const twice = Object.keys(hit.values).find((f) => f in sent && sent[f] !== hit.values[f]);
     if (twice) throw new ApiError('bad_request', `${twice} is already in the address.`, { [twice]: 'Differs from the address.' });
-    answer = Response.json(await runOperation(hit.op, entry.caller, { ...sent, ...hit.values }));
+    answer = Response.json(await runOperation(hit.op, entry.caller, checkInput(hit.op, { ...sent, ...hit.values })));
   } catch (e) {
     const error = toApiError(e, where);
     status = error.status;
