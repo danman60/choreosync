@@ -52,7 +52,7 @@ export function WaveformPlayer({
     let cancelled = false;
     let ws: import("wavesurfer.js").default | undefined;
     const waiting = new AbortController();
-    const tooLong = setTimeout(() => waiting.abort(), 4000);
+    const tooLong = setTimeout(() => waiting.abort(), 10_000);
 
     async function init() {
       const [{ default: WaveSurfer }, wave] = await Promise.all([
