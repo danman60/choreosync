@@ -180,8 +180,8 @@ const thousandths = (seconds: number) => Math.round(seconds * 1000) / 1000;
 
 /** What the page needs to draw a sound: the loudest moment in each of 3000 even stretches, ten for every bar on the widest page. */
 export async function measureWave(sound: Buffer) {
-  const audio = await decode("pipe:0", 8000, 1, MAX_SECONDS + 1, sound);
-  if (audio.length / 8000 > MAX_SECONDS) throw new SongError("This file is longer than 15 minutes.");
+  const audio = await decode("pipe:0", 8000, 2, MAX_SECONDS + 1, sound); // left and right apart: mixed, opposite sides would cancel out
+  if (audio.length / 16000 > MAX_SECONDS) throw new SongError("This file is longer than 15 minutes.");
   return Array.from({ length: 3000 }, (_, i) => {
     let most = 0;
     for (let at = Math.floor((i * audio.length) / 3000); at < ((i + 1) * audio.length) / 3000; at++) most = Math.max(most, Math.abs(audio[at]));

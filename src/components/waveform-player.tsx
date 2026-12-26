@@ -17,6 +17,8 @@ export interface PlayerControls {
 interface Props {
   ref?: Ref<PlayerControls>;
   audioUrl: string;
+  /** Answers with the shape of the same sound. */
+  waveUrl: string;
   sections?: SongSection[];
   sectionTags?: Record<string, SectionTag>;
   onTimeUpdate?: (time: number) => void;
@@ -28,6 +30,7 @@ let sounding: import("wavesurfer.js").default | undefined;
 export function WaveformPlayer({
   ref,
   audioUrl,
+  waveUrl,
   sections,
   sectionTags,
   onTimeUpdate,
@@ -48,12 +51,13 @@ export function WaveformPlayer({
     if (!container) return;
     let cancelled = false;
     let ws: import("wavesurfer.js").default | undefined;
+    const waiting = new AbortController();
+    const tooLong = setTimeout(() => waiting.abort(), 4000);
 
     async function init() {
-      const path = decodeURIComponent(file.split("/choreosync/")[1]);
       const [{ default: WaveSurfer }, wave] = await Promise.all([
         import("wavesurfer.js"),
-        fetch(`/api/wave?path=${encodeURIComponent(path)}`).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined),
+        fetch(waveUrl, { signal: waiting.signal }).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined),
       ]);
       if (cancelled) return;
       const player = WaveSurfer.create({
@@ -68,7 +72,7 @@ export function WaveformPlayer({
         height: 100,
         normalize: true,
         url: audioUrl,
-        // Given the wave, the library plays the sound while it comes in. Without it, it fetches the whole file first.
+        // Given the wave, the library plays the sound while it comes in. Without it, or when it takes too long, it fetches the whole file first.
         peaks: wave && [wave],
       });
 
@@ -111,6 +115,8 @@ export function WaveformPlayer({
 
     return () => {
       cancelled = true;
+      clearTimeout(tooLong);
+      waiting.abort();
       wavesurferRef.current = null;
       if (sounding === ws) sounding = undefined;
       ws?.destroy();

@@ -388,6 +388,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
               <WaveformPlayer
                 ref={fullSong}
                 audioUrl={audioUrl}
+                waveUrl={`/api/wave?songId=${song.id}&type=original`}
                 sections={isAnalyzed ? sections : undefined}
                 sectionTags={sectionTags}
               />
@@ -526,7 +527,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
               {song.cut_metadata?.note && (
                 <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">{song.cut_metadata.note}</p>
               )}
-              <WaveformPlayer audioUrl={cutAudioUrl} />
+              <WaveformPlayer audioUrl={cutAudioUrl} waveUrl={`/api/wave?songId=${song.id}&type=cut`} />
               {song.cut_duration_ms != null && song.cut_duration_ms > 0 && (
                 <div className="mt-4 space-y-2 border-t border-violet-200 pt-4">
                   <p className="text-sm text-gray-700">This cut is {(song.cut_duration_ms / 1000).toFixed(3)} seconds long. To add its title and length to your StudioBeat recital, download the recital details.</p>
