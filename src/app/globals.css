@@ -129,7 +129,7 @@
   min-height: 44px;
 }
 
-:where(button:not([data-section-name]), [data-slot="button"]) {
+:where(button:not([data-section-name]), [data-slot="button"]):not(.flex-1) {
   min-width: 44px;
 }
 

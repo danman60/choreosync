@@ -258,8 +258,9 @@ export function DashboardClient({ projects, songCounts, userEmail, showSettings 
           </DialogHeader>
           <form onSubmit={renameProject} className="space-y-4">
             {changeError && <p role="alert" className="text-sm text-red-700">{changeError}</p>}
+            <Label htmlFor="rename-project" className="sr-only">Project Name</Label>
             <Input
-              aria-label="Project Name"
+              id="rename-project"
               value={renameDialog?.name || ""}
               onChange={(e) =>
                 setRenameDialog((prev) => prev ? { ...prev, name: e.target.value } : null)
