@@ -27,6 +27,7 @@ import {
 import Link from "next/link";
 import { WaveformPlayer } from "@/components/waveform-player";
 import type { PlayerControls } from "@/components/waveform-player";
+import { SaveStatus, type SaveState } from "@/components/save-status";
 import { SectionTagger } from "@/components/section-tagger";
 import { TempoPanel } from "@/components/tempo-panel";
 import theme from "@/components/editor-theme.module.css";
@@ -102,10 +103,28 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     }
   }, []);
 
+  const [saves, setSaves] = useState<Record<string, SaveState>>({});
+  useEffect(() => {
+    if (!Object.values(saves).some(save => save.status === "saved")) return;
+    const timer = setTimeout(() => {
+      setSaves(current => Object.fromEntries(Object.entries(current).filter(([, save]) => save.status !== "saved")));
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [saves]);
+
   // Queue this tab's gestures. A different tab or API writer can still win between
   // the read and update, so retry the same gesture against the new version.
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
-  async function change(edit: Parameters<typeof editSong>[2]) {
+  async function change(edit: Parameters<typeof editSong>[2], field = "routine") {
+    // Each write owns its mark. A late reply must not acknowledge a newer tap on the same part.
+    const pending: SaveState = { status: "saving" };
+    setSaves(current => ({
+      ...Object.fromEntries(Object.entries(current).filter(([key, save]) =>
+        save.status === "saving" && (field !== "clear" || key === "routine")
+      )),
+      [field]: pending,
+    }));
+    let failure = NOT_SAVED;
     setError(null);
     setSong((s) => ({ ...s, ...edit }));
     const job = saving.current.then(async () => {
@@ -125,14 +144,18 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
         if (!fresh) throw new Error(NOT_SAVED);
         persisted.current = withoutStuckJob(fresh);
       }
-      setError(SONG_CHANGED);
+      failure = SONG_CHANGED;
       return false;
     }).catch(() => {
-      setError(NOT_SAVED);
       return false;
     });
     saving.current = job;
     const saved = await job;
+    if (!saved && field === "routine") setError(failure);
+    setSaves(current => current[field] !== pending ? current : {
+      ...current,
+      [field]: saved ? { status: "saved" } : { status: "failed", message: failure },
+    });
     if (saving.current !== job) return; // leave newer optimistic edits visible
 
     const row = persisted.current;
@@ -277,7 +300,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
     } else {
       next[sectionName] = tag;
     }
-    change({ section_tags: next });
+    change({ section_tags: next }, sectionName);
   }
 
   const isAnalyzed = song.analysis_status === "ready";
@@ -337,6 +360,7 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
                   ? "Could not find the parts"
                   : "Parts not found yet"}
               </Badge>
+              <SaveStatus state={song.routine_type !== "custom" || (customFits && customMs === song.target_duration_ms) ? saves.routine : undefined} />
             </div>
           </div>
           <div className="flex flex-wrap items-end gap-2 lg:justify-end">
@@ -452,8 +476,9 @@ export function SongClient({ song: initialSong, audioUrl, cutAudioUrl }: Props) 
             sections={sections}
             sectionTags={sectionTags}
             targetDurationMs={song.target_duration_ms}
+            saves={saves}
             onTagChange={handleTagChange}
-            onClear={() => change({ section_tags: {} })}
+            onClear={() => change({ section_tags: {} }, "clear")}
             onPlay={(section) => fullSong.current?.play(section.start, section.end)}
           />
         )}

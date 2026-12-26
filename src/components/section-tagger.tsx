@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { SaveStatus, type SaveState } from "@/components/save-status";
 import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +34,7 @@ function cutSummary(chosen: number, target: number, hasChoices: boolean) {
 
 interface Props {
   sections: SongSection[];
+  saves: Record<string, SaveState>;
   sectionTags: Record<string, SectionTag>;
   targetDurationMs: number | null;
   onTagChange: (sectionName: string, tag: SectionTag | null) => void;
@@ -42,6 +44,7 @@ interface Props {
 
 export function SectionTagger({
   sections,
+  saves,
   sectionTags,
   targetDurationMs,
   onTagChange,
@@ -106,6 +109,7 @@ export function SectionTagger({
       </CardHeader>
       <CardContent className="space-y-2">
         {namedSections.map((sec, index) => {
+          const save = saves[sec.name];
           const currentTag = sectionTags[sec.name] || null;
           const duration = sec.end - sec.start;
 
@@ -113,7 +117,7 @@ export function SectionTagger({
             <div
               key={sec.name}
               data-anim="choice-row"
-              className={`flex flex-col items-start gap-2 rounded-lg border border-l-4 border-gray-200 px-3 py-2 sm:flex-row sm:items-center sm:gap-3 ${TAGS.find((tag) => tag.value === currentTag)?.row ?? "border-l-gray-200 bg-gray-50"}`}
+              className={`flex flex-col items-start gap-2 rounded-lg border border-l-4 border-gray-200 px-3 py-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3 ${TAGS.find((tag) => tag.value === currentTag)?.row ?? "border-l-gray-200 bg-gray-50"}`}
             >
               <div className="flex-1 min-w-0">
                 <button
@@ -133,7 +137,7 @@ export function SectionTagger({
                 </button>
               </div>
 
-              <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap">
+              <div className="grid w-full grid-cols-3 gap-1.5 lg:flex lg:w-auto lg:items-center">
                 {TAGS.map((tag) => (
                   <button
                     key={tag.value}
@@ -156,7 +160,13 @@ export function SectionTagger({
                     {tag.label}
                   </button>
                 ))}
+                <span className="flex items-center justify-center lg:order-first lg:w-16">
+                  <SaveStatus state={save} />
+                </span>
               </div>
+              {save?.status === "failed" && (
+                <p role="alert" className="w-full text-sm font-medium text-red-800">{save.message}</p>
+              )}
             </div>
           );
         })}
@@ -170,6 +180,11 @@ export function SectionTagger({
           >
             Clear all choices
           </Button>
+        )}
+        {saves.clear?.status === "failed" ? (
+          <p role="alert" className="text-sm font-medium text-red-800">{saves.clear.message}</p>
+        ) : saves.clear && (
+          <div className="flex min-h-11 items-center px-3"><SaveStatus state={saves.clear} /></div>
         )}
       </CardContent>
     </Card>
